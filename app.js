@@ -1,4 +1,14 @@
 (function () {
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyCQyletjRtXqyQUrKkJ9QApQNpLhVHrsZc",
+    authDomain: "foyer-c1ef4.firebaseapp.com",
+    projectId: "foyer-c1ef4",
+    storageBucket: "foyer-c1ef4.firebasestorage.app",
+    messagingSenderId: "743090867115",
+    appId: "1:743090867115:web:8e7f3434a86df9fa7760ee",
+    measurementId: "G-1KRN1XXZ8L"
+  };
+
   const DEFAULT_ACCOUNTS = [
     { id: "acc_courant", name: "Compte Courant", initialBalance: 0 }
   ];
@@ -21,7 +31,14 @@
   let selectedAccountId = "ALL";
   let currentDate = new Date();
   let chartInstance = null;
-  let userProfile = { userName: "Moi", familyId: "foyer-commun" };
+  let readOnly = false;
+  let userProfile = { userName: "Moi", familyId: "foyer-c1ef4-prive" };
+
+  let db = null;
+  let fsModule = null;
+  let useCloud = false;
+  let unsubscribeTx = null;
+  let unsubscribeMeta = null;
 
   function escapeHtml(str) {
     return String(str == null ? "" : str)
@@ -40,10 +57,13 @@
     }) + " €";
   }
 
-  function loadData() {
+  function loadLocalData() {
     try {
       const p = JSON.parse(localStorage.getItem("budget_profile"));
       if (p) userProfile = Object.assign({}, userProfile, p);
+
+      const ro = localStorage.getItem("budget_readonly");
+      if (ro !== null) readOnly = ro === "true";
 
       const tx = JSON.parse(localStorage.getItem("budget_transactions"));
       if (Array.isArray(tx)) transactions = tx;
@@ -61,12 +81,94 @@
     }
   }
 
-  function saveData() {
+  function saveLocalData() {
     localStorage.setItem("budget_profile", JSON.stringify(userProfile));
+    localStorage.setItem("budget_readonly", String(readOnly));
     localStorage.setItem("budget_transactions", JSON.stringify(transactions));
     localStorage.setItem("budget_accounts", JSON.stringify(accounts));
     localStorage.setItem("budget_categories", JSON.stringify(categories));
     localStorage.setItem("budget_recurring", JSON.stringify(recurringTemplates));
+  }
+
+  function initCloud() {
+    const statusEl = document.getElementById("syncStatus");
+    import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js")
+      .then(function (appMod) {
+        return import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
+          .then(function (fs) {
+            const app = appMod.initializeApp(FIREBASE_CONFIG);
+            db = fs.getFirestore(app);
+            fsModule = fs;
+            useCloud = true;
+            if (statusEl) {
+              statusEl.textContent = "☁️ Synchro active (" + userProfile.familyId + ")";
+              statusEl.className = "text-xs text-emerald-400";
+            }
+            listenCloud();
+          });
+      })
+      .catch(function (err) {
+        console.error("Erreur Firebase:", err);
+        if (statusEl) statusEl.textContent = "Mode Local (hors ligne)";
+      });
+  }
+
+  function listenCloud() {
+    if (!useCloud || !db || !fsModule) return;
+    if (unsubscribeTx) unsubscribeTx();
+    if (unsubscribeMeta) unsubscribeMeta();
+
+    const famId = userProfile.familyId || "foyer-c1ef4-prive";
+    const statusEl = document.getElementById("syncStatus");
+    if (statusEl) statusEl.textContent = "☁️ Synchro active (" + famId + ")";
+
+    const txCol = fsModule.collection(db, "families", famId, "transactions");
+    unsubscribeTx = fsModule.onSnapshot(txCol, function (snap) {
+      transactions = snap.docs.map(function (d) {
+        return Object.assign({ id: d.id }, d.data());
+      });
+      saveLocalData();
+      renderAll();
+    });
+
+    const metaDoc = fsModule.doc(db, "families", famId, "settings", "metadata");
+    unsubscribeMeta = fsModule.onSnapshot(metaDoc, function (docSnap) {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        if (Array.isArray(data.accounts) && data.accounts.length) accounts = data.accounts;
+        if (Array.isArray(data.categories) && data.categories.length) categories = data.categories;
+        if (Array.isArray(data.recurringTemplates)) recurringTemplates = data.recurringTemplates;
+        saveLocalData();
+        renderAll();
+      } else if (!readOnly) {
+        syncMetadataToCloud();
+      }
+    });
+  }
+
+  function syncMetadataToCloud() {
+    if (!useCloud || !db || !fsModule || readOnly) return;
+    const famId = userProfile.familyId || "foyer-c1ef4-prive";
+    const metaDoc = fsModule.doc(db, "families", famId, "settings", "metadata");
+    fsModule.setDoc(metaDoc, {
+      accounts: accounts,
+      categories: categories,
+      recurringTemplates: recurringTemplates
+    }, { merge: true });
+  }
+
+  function syncTxToCloud(tx) {
+    if (!useCloud || !db || !fsModule || readOnly) return;
+    const famId = userProfile.familyId || "foyer-c1ef4-prive";
+    const txDoc = fsModule.doc(db, "families", famId, "transactions", String(tx.id));
+    fsModule.setDoc(txDoc, tx);
+  }
+
+  function removeTxFromCloud(id) {
+    if (!useCloud || !db || !fsModule || readOnly) return;
+    const famId = userProfile.familyId || "foyer-c1ef4-prive";
+    const txDoc = fsModule.doc(db, "families", famId, "transactions", String(id));
+    fsModule.deleteDoc(txDoc);
   }
 
   function switchTab(tabName) {
@@ -88,6 +190,32 @@
     if (tabName === "charts") {
       renderTransactionsAndCharts();
     }
+  }
+
+  function applyReadOnlyMode() {
+    const roCheckbox = document.getElementById("readOnlyToggle");
+    if (roCheckbox) roCheckbox.checked = readOnly;
+
+    const openBtn = document.getElementById("openModalBtn");
+    if (openBtn) openBtn.classList.toggle("hidden", readOnly);
+
+    const projBox = document.getElementById("projectionBox");
+    if (projBox) projBox.classList.toggle("hidden", readOnly);
+
+    const recFormBox = document.getElementById("recurringFormBox");
+    if (recFormBox) recFormBox.classList.toggle("hidden", readOnly);
+
+    const forcePushBtn = document.getElementById("forcePushBtn");
+    if (forcePushBtn) forcePushBtn.classList.toggle("hidden", readOnly);
+
+    ["accountForm", "categoryForm"].forEach(function (id) {
+      const f = document.getElementById(id);
+      if (f) f.classList.toggle("hidden", readOnly);
+    });
+
+    document.querySelectorAll(".toggle-clear-btn, .del-tx-btn, .del-rec-btn, .del-acc-btn, .del-cat-btn").forEach(function (el) {
+      el.classList.toggle("hidden", readOnly);
+    });
   }
 
   function populateSelects() {
@@ -307,7 +435,7 @@
     if (!listEl) return;
 
     if (!recurringTemplates.length) {
-      listEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl text-center">Aucun modèle enregistré. Ajoutez vos charges fixes ci-dessus.</p>';
+      listEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl text-center">Aucun modèle enregistré.</p>';
       return;
     }
 
@@ -367,6 +495,7 @@
     renderTransactionsAndCharts();
     renderRecurringList();
     renderSettingsLists();
+    applyReadOnlyMode();
   }
 
   function bindEvents() {
@@ -376,7 +505,14 @@
       });
     });
 
+    document.getElementById("readOnlyToggle").addEventListener("change", function (e) {
+      readOnly = Boolean(e.target.checked);
+      saveLocalData();
+      renderAll();
+    });
+
     document.getElementById("openModalBtn").addEventListener("click", function () {
+      if (readOnly) return;
       document.getElementById("addModal").classList.remove("hidden");
     });
 
@@ -401,6 +537,7 @@
 
     document.getElementById("txForm").addEventListener("submit", function (e) {
       e.preventDefault();
+      if (readOnly) return;
       const checked = document.querySelector('input[name="type"]:checked');
       const tx = {
         id: String(Date.now()),
@@ -415,7 +552,8 @@
         author: userProfile.userName
       };
       transactions.unshift(tx);
-      saveData();
+      saveLocalData();
+      syncTxToCloud(tx);
       renderAll();
       e.target.reset();
       document.getElementById("date").valueAsDate = new Date();
@@ -424,6 +562,7 @@
 
     document.getElementById("recurringForm").addEventListener("submit", function (e) {
       e.preventDefault();
+      if (readOnly) return;
       const tpl = {
         id: "rec_" + Date.now(),
         type: document.getElementById("recType").value,
@@ -435,12 +574,14 @@
         paymentMethod: document.getElementById("recMethod").value
       };
       recurringTemplates.push(tpl);
-      saveData();
+      saveLocalData();
+      syncMetadataToCloud();
       renderAll();
       e.target.reset();
     });
 
     document.getElementById("projectBtn").addEventListener("click", function () {
+      if (readOnly) return;
       const targetStr = document.getElementById("projectionTargetMonth").value;
       if (!targetStr || !recurringTemplates.length) return;
       const parts = targetStr.split("-");
@@ -452,7 +593,7 @@
       recurringTemplates.forEach(function (tpl, idx) {
         if (selectedAccountId !== "ALL" && tpl.accountId !== selectedAccountId) return;
         const safeDay = Math.min(Math.max(1, tpl.day || 1), maxDays);
-        transactions.unshift({
+        const newTx = {
           id: String(Date.now()) + "_" + idx,
           type: tpl.type,
           amount: tpl.amount,
@@ -463,11 +604,13 @@
           category: tpl.category,
           cleared: false,
           author: userProfile.userName + " (Auto)"
-        });
+        };
+        transactions.unshift(newTx);
+        syncTxToCloud(newTx);
         count++;
       });
 
-      saveData();
+      saveLocalData();
       currentDate = new Date(year, month - 1, 1);
       renderAll();
       switchTab("operations");
@@ -476,33 +619,45 @@
 
     document.getElementById("accountForm").addEventListener("submit", function (e) {
       e.preventDefault();
+      if (readOnly) return;
       const name = document.getElementById("newAccountName").value.trim();
       const init = parseFloat(document.getElementById("newAccountInitial").value) || 0;
       if (!name) return;
       accounts.push({ id: "acc_" + Date.now(), name: name, initialBalance: init });
-      saveData();
+      saveLocalData();
+      syncMetadataToCloud();
       renderAll();
       e.target.reset();
     });
 
     document.getElementById("categoryForm").addEventListener("submit", function (e) {
       e.preventDefault();
+      if (readOnly) return;
       const name = document.getElementById("newCategoryName").value.trim();
       if (!name || categories.indexOf(name) !== -1) return;
       categories.push(name);
-      saveData();
+      saveLocalData();
+      syncMetadataToCloud();
       renderAll();
       e.target.reset();
     });
 
     document.getElementById("userNameInput").addEventListener("change", function (e) {
       userProfile.userName = e.target.value.trim() || "Moi";
-      saveData();
+      saveLocalData();
     });
 
     document.getElementById("familyIdInput").addEventListener("change", function (e) {
-      userProfile.familyId = e.target.value.trim() || "foyer-commun";
-      saveData();
+      userProfile.familyId = e.target.value.trim() || "foyer-c1ef4-prive";
+      saveLocalData();
+      listenCloud();
+    });
+
+    document.getElementById("forcePushBtn").addEventListener("click", function () {
+      if (readOnly || !useCloud) return;
+      syncMetadataToCloud();
+      transactions.forEach(function (tx) { syncTxToCloud(tx); });
+      alert("Données locales envoyées vers Firebase !");
     });
 
     document.getElementById("exportBtn").addEventListener("click", function () {
@@ -518,13 +673,16 @@
     });
 
     document.addEventListener("click", function (e) {
+      if (readOnly) return;
+
       const toggleBtn = e.target.closest(".toggle-clear-btn");
       if (toggleBtn) {
         const id = toggleBtn.getAttribute("data-toggle-id");
         const tx = transactions.find(function (t) { return String(t.id) === String(id); });
         if (tx) {
           tx.cleared = !tx.cleared;
-          saveData();
+          saveLocalData();
+          syncTxToCloud(tx);
           renderAll();
         }
         return;
@@ -534,7 +692,8 @@
       if (delTxBtn) {
         const id = delTxBtn.getAttribute("data-del-tx");
         transactions = transactions.filter(function (t) { return String(t.id) !== String(id); });
-        saveData();
+        saveLocalData();
+        removeTxFromCloud(id);
         renderAll();
         return;
       }
@@ -543,7 +702,8 @@
       if (delRecBtn) {
         const id = delRecBtn.getAttribute("data-del-rec");
         recurringTemplates = recurringTemplates.filter(function (r) { return String(r.id) !== String(id); });
-        saveData();
+        saveLocalData();
+        syncMetadataToCloud();
         renderAll();
         return;
       }
@@ -554,7 +714,8 @@
         const id = delAccBtn.getAttribute("data-del-acc");
         accounts = accounts.filter(function (a) { return String(a.id) !== String(id); });
         if (selectedAccountId === id) selectedAccountId = "ALL";
-        saveData();
+        saveLocalData();
+        syncMetadataToCloud();
         renderAll();
         return;
       }
@@ -565,7 +726,8 @@
         const idx = parseInt(delCatBtn.getAttribute("data-del-cat"), 10);
         if (!isNaN(idx)) {
           categories.splice(idx, 1);
-          saveData();
+          saveLocalData();
+          syncMetadataToCloud();
           renderAll();
         }
       }
@@ -573,7 +735,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    loadData();
+    loadLocalData();
     document.getElementById("userNameInput").value = userProfile.userName;
     document.getElementById("familyIdInput").value = userProfile.familyId;
     document.getElementById("date").valueAsDate = new Date();
@@ -584,5 +746,6 @@
 
     bindEvents();
     renderAll();
+    initCloud();
   });
 })();
