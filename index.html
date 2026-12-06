@@ -1,1 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Budget Famille</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; padding-bottom: 90px; }
+    .safe-top { padding-top: env(safe-area-inset-top); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased">
 
+  <!-- En-tête & Soldes -->
+  <header class="bg-slate-900 text-white p-5 rounded-b-3xl shadow-lg safe-top">
+    <div class="flex justify-between items-center mb-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">Budget Famille</h1>
+        <p id="syncStatus" class="text-xs text-amber-400">Mode Local (hors-ligne)</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="exportData()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700">Exporter</button>
+        <button onclick="toggleSettings()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700">⚙️</button>
+      </div>
+    </div>
+
+    <!-- Cartes Soldes (Réel vs Prévisionnel façon Economix) -->
+    <div class="grid grid-cols-2 gap-3">
+      <div class="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
+        <span class="text-xs text-slate-400 block">Solde Pointé (Réel)</span>
+        <span id="realBalance" class="text-xl font-bold text-emerald-400">0,00 €</span>
+      </div>
+      <div class="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
+        <span class="text-xs text-slate-400 block">Solde Prévisionnel</span>
+        <span id="forecastBalance" class="text-xl font-bold text-sky-400">0,00 €</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Panneau de configuration rapide (Code Foyer) -->
+  <div id="settingsPanel" class="hidden mx-4 mt-4 p-4 bg-white rounded-2xl shadow border border-slate-200">
+    <h2 class="font-bold text-sm mb-2">Configuration du partage</h2>
+    <label class="block text-xs text-slate-500 mb-1">Votre prénom (auteur de la saisie)</label>
+    <input type="text" id="userNameInput" placeholder="Ex: Lui / Elle" class="w-full p-2 border rounded-lg text-sm mb-3" onchange="saveProfile()" />
+    <label class="block text-xs text-slate-500 mb-1">Identifiant commun du foyer (Firebase)</label>
+    <input type="text" id="familyIdInput" placeholder="Ex: famille-dupont-2026" class="w-full p-2 border rounded-lg text-sm mb-2" onchange="saveProfile()" />
+    <p class="text-[11px] text-slate-400">Entrez exactement le même identifiant sur vos deux iPhones une fois Firebase configuré dans app.js.</p>
+  </div>
+
+  <!-- Filtre Mois -->
+  <div class="flex justify-between items-center px-4 mt-5">
+    <button onclick="changeMonth(-1)" class="p-2 bg-white rounded-xl shadow-sm text-slate-600 font-bold">◀</button>
+    <h2 id="currentMonthLabel" class="font-bold text-base capitalize">Décembre 2026</h2>
+    <button onclick="changeMonth(1)" class="p-2 bg-white rounded-xl shadow-sm text-slate-600 font-bold">▶</button>
+  </div>
+
+  <!-- Graphique de synthèse -->
+  <section class="mx-4 mt-4 bg-white p-4 rounded-2xl shadow-sm">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="text-sm font-bold text-slate-700">Dépenses du mois</h3>
+      <span id="monthlyExpensesTotal" class="text-sm font-bold text-rose-600">0,00 €</span>
+    </div>
+    <div class="h-48 relative flex justify-center">
+      <canvas id="expenseChart"></canvas>
+    </div>
+  </section>
+
+  <!-- Liste des opérations -->
+  <section class="mx-4 mt-4">
+    <div class="flex justify-between items-center mb-2 px-1">
+      <h3 class="text-sm font-bold text-slate-700">Opérations</h3>
+      <span class="text-xs text-slate-400">Appuyez sur ✓ pour pointer</span>
+    </div>
+    <div id="transactionsList" class="space-y-2">
+      <!-- Injecté par JS -->
+    </div>
+  </section>
+
+  <!-- Bouton flottant Ajouter -->
+  <button onclick="openModal()" class="fixed bottom-6 right-6 w-14 h-14 bg-slate-900 text-white rounded-full shadow-xl flex items-center justify-center text-3xl font-light active:scale-95 transition">
+    +
+  </button>
+
+  <!-- Modale d'ajout d'opération -->
+  <div id="addModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="font-bold text-lg">Nouvelle opération</h3>
+        <button onclick="closeModal()" class="text-slate-400 text-xl font-bold">✕</button>
+      </div>
+
+      <form id="txForm" onsubmit="handleFormSubmit(event)" class="space-y-3">
+        <!-- Type Débit / Crédit -->
+        <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+          <label class="cursor-pointer">
+            <input type="radio" name="type" value="expense" checked class="peer hidden" />
+            <div class="text-center py-2 rounded-lg text-sm font-semibold peer-checked:bg-rose-500 peer-checked:text-white transition">Dépense (-)</div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="type" value="income" class="peer hidden" />
+            <div class="text-center py-2 rounded-lg text-sm font-semibold peer-checked:bg-emerald-500 peer-checked:text-white transition">Revenu (+)</div>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-500">Montant (€)</label>
+            <input type="number" step="0.01" id="amount" required placeholder="0.00" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-lg" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-500">Date</label>
+            <input type="date" id="date" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="text-xs text-slate-500">Libellé</label>
+          <input type="text" id="title" required placeholder="Ex: Courses Leclerc, EDF, Salaire..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-500">Catégorie</label>
+            <select id="category" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+              <option value="Alimentation">🛒 Alimentation</option>
+              <option value="Logement & Factures">🏠 Logement & Factures</option>
+              <option value="Transport & Auto">⛽ Transport & Auto</option>
+              <option value="Loisirs & Sorties">🍽️ Loisirs & Sorties</option>
+              <option value="Santé">💊 Santé</option>
+              <option value="Enfants">🧸 Enfants</option>
+              <option value="Salaire / Revenus">💶 Salaire / Revenus</option>
+              <option value="Autre">📦 Autre</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs text-slate-500">Statut bancaire</label>
+            <select id="cleared" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+              <option value="true">✓ Pointé (Débité)</option>
+              <option value="false">⏳ À venir (Prévu)</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full py-3.5 bg-slate-900 text-white font-bold rounded-xl mt-2 active:scale-98 transition">
+          Enregistrer l'opération
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Firebase SDK (Modulaire via CDN) -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
