@@ -10,92 +10,214 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
-    body { -webkit-tap-highlight-color: transparent; padding-bottom: 90px; }
+    body { -webkit-tap-highlight-color: transparent; padding-bottom: 95px; }
     .safe-top { padding-top: env(safe-area-inset-top); }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans antialiased">
 
-  <!-- En-tête & Soldes -->
+  <!-- EN-TÊTE & SOLDES -->
   <header class="bg-slate-900 text-white p-5 rounded-b-3xl shadow-lg safe-top">
-    <div class="flex justify-between items-center mb-4">
+    <div class="flex justify-between items-center mb-3">
       <div>
         <h1 class="text-xl font-bold tracking-tight">Budget Famille</h1>
-        <p id="syncStatus" class="text-xs text-amber-400">Mode Local (hors-ligne)</p>
+        <p id="syncStatus" class="text-xs text-amber-400">Mode Local</p>
       </div>
-      <div class="flex gap-2">
-        <button onclick="exportData()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700">Exporter</button>
-        <button onclick="toggleSettings()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700">⚙️</button>
-      </div>
+      <select id="accountFilter" onchange="changeSelectedAccount(this.value)" class="bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 outline-none">
+        <option value="ALL">🏦 Tous les comptes</option>
+      </select>
     </div>
 
-    <!-- Cartes Soldes (Réel vs Prévisionnel façon Economix) -->
+    <!-- Soldes Réel vs Prévisionnel -->
     <div class="grid grid-cols-2 gap-3">
       <div class="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
         <span class="text-xs text-slate-400 block">Solde Pointé (Réel)</span>
-        <span id="realBalance" class="text-xl font-bold text-emerald-400">0,00 €</span>
+        <span id="realBalance" class="text-lg sm:text-xl font-bold text-emerald-400">0,00 €</span>
       </div>
       <div class="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
         <span class="text-xs text-slate-400 block">Solde Prévisionnel</span>
-        <span id="forecastBalance" class="text-xl font-bold text-sky-400">0,00 €</span>
+        <span id="forecastBalance" class="text-lg sm:text-xl font-bold text-sky-400">0,00 €</span>
       </div>
     </div>
   </header>
 
-  <!-- Panneau de configuration rapide (Code Foyer) -->
-  <div id="settingsPanel" class="hidden mx-4 mt-4 p-4 bg-white rounded-2xl shadow border border-slate-200">
-    <h2 class="font-bold text-sm mb-2">Configuration du partage</h2>
-    <label class="block text-xs text-slate-500 mb-1">Votre prénom (auteur de la saisie)</label>
-    <input type="text" id="userNameInput" placeholder="Ex: Lui / Elle" class="w-full p-2 border rounded-lg text-sm mb-3" onchange="saveProfile()" />
-    <label class="block text-xs text-slate-500 mb-1">Identifiant commun du foyer (Firebase)</label>
-    <input type="text" id="familyIdInput" placeholder="Ex: famille-dupont-2026" class="w-full p-2 border rounded-lg text-sm mb-2" onchange="saveProfile()" />
-    <p class="text-[11px] text-slate-400">Entrez exactement le même identifiant sur vos deux iPhones une fois Firebase configuré dans app.js.</p>
-  </div>
-
-  <!-- Filtre Mois -->
-  <div class="flex justify-between items-center px-4 mt-5">
-    <button onclick="changeMonth(-1)" class="p-2 bg-white rounded-xl shadow-sm text-slate-600 font-bold">◀</button>
-    <h2 id="currentMonthLabel" class="font-bold text-base capitalize">Décembre 2026</h2>
-    <button onclick="changeMonth(1)" class="p-2 bg-white rounded-xl shadow-sm text-slate-600 font-bold">▶</button>
-  </div>
-
-  <!-- Graphique de synthèse -->
-  <section class="mx-4 mt-4 bg-white p-4 rounded-2xl shadow-sm">
-    <div class="flex justify-between items-center mb-2">
-      <h3 class="text-sm font-bold text-slate-700">Dépenses du mois</h3>
-      <span id="monthlyExpensesTotal" class="text-sm font-bold text-rose-600">0,00 €</span>
+  <!-- ==================== VUE 1 : OPÉRATIONS ==================== -->
+  <main id="view-operations" class="tab-view">
+    <!-- Sélecteur de mois -->
+    <div class="flex justify-between items-center px-4 mt-4">
+      <button onclick="changeMonth(-1)" class="w-9 h-9 bg-white rounded-xl shadow-xs text-slate-600 font-bold">◀</button>
+      <h2 id="currentMonthLabel" class="font-bold text-base capitalize">Décembre 2026</h2>
+      <button onclick="changeMonth(1)" class="w-9 h-9 bg-white rounded-xl shadow-xs text-slate-600 font-bold">▶</button>
     </div>
-    <div class="h-48 relative flex justify-center">
-      <canvas id="expenseChart"></canvas>
-    </div>
-  </section>
 
-  <!-- Liste des opérations -->
-  <section class="mx-4 mt-4">
-    <div class="flex justify-between items-center mb-2 px-1">
-      <h3 class="text-sm font-bold text-slate-700">Opérations</h3>
-      <span class="text-xs text-slate-400">Appuyez sur ✓ pour pointer</span>
+    <!-- Mini résumé du mois -->
+    <div class="mx-4 mt-3 grid grid-cols-2 gap-2 text-center">
+      <div class="bg-white py-2 px-3 rounded-xl shadow-2xs">
+        <span class="text-[11px] text-slate-400 block">Revenus du mois</span>
+        <span id="monthIncome" class="text-sm font-bold text-emerald-600">+0,00 €</span>
+      </div>
+      <div class="bg-white py-2 px-3 rounded-xl shadow-2xs">
+        <span class="text-[11px] text-slate-400 block">Dépenses du mois</span>
+        <span id="monthExpense" class="text-sm font-bold text-rose-600">-0,00 €</span>
+      </div>
     </div>
-    <div id="transactionsList" class="space-y-2">
-      <!-- Injecté par JS -->
-    </div>
-  </section>
 
-  <!-- Bouton flottant Ajouter -->
-  <button onclick="openModal()" class="fixed bottom-6 right-6 w-14 h-14 bg-slate-900 text-white rounded-full shadow-xl flex items-center justify-center text-3xl font-light active:scale-95 transition">
+    <!-- Liste des opérations -->
+    <section class="mx-4 mt-4">
+      <div class="flex justify-between items-center mb-2 px-1">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mouvements</h3>
+        <span class="text-[11px] text-slate-400">✓ = Pointé | ⏳ = Prévu</span>
+      </div>
+      <div id="transactionsList" class="space-y-2.5"></div>
+    </section>
+  </main>
+
+  <!-- ==================== VUE 2 : GRAPHIQUES ==================== -->
+  <main id="view-charts" class="tab-view hidden mx-4 mt-4 space-y-4">
+    <div class="bg-white p-4 rounded-2xl shadow-xs">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-sm text-slate-700">Dépenses par catégorie</h3>
+        <span id="chartMonthLabel" class="text-xs font-semibold text-slate-400 capitalize"></span>
+      </div>
+      <div class="h-56 relative flex justify-center">
+        <canvas id="expenseChart"></canvas>
+      </div>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl shadow-xs">
+      <h3 class="font-bold text-sm text-slate-700 mb-3">Détail par catégorie</h3>
+      <div id="categoryBreakdown" class="space-y-2 text-sm"></div>
+    </div>
+  </main>
+
+  <!-- ==================== VUE 3 : ÉCHÉANCIER & PROJECTIONS ==================== -->
+  <main id="view-recurring" class="tab-view hidden mx-4 mt-4 space-y-4">
+    <!-- Action de projection -->
+    <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-sm">
+      <h3 class="font-bold text-sm mb-1">Projeter mes opérations récurrentes</h3>
+      <p class="text-xs text-slate-400 mb-3">Générez en un clic vos dépenses/revenus fixes en statut « À venir » sur le mois de votre choix.</p>
+      <div class="flex gap-2">
+        <input type="month" id="projectionTargetMonth" class="flex-1 bg-slate-800 text-white text-sm px-3 py-2 rounded-xl border border-slate-700" />
+        <button onclick="projectRecurringToMonth()" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs px-4 py-2 rounded-xl active:scale-95 transition">
+          Projeter
+        </button>
+      </div>
+    </div>
+
+    <!-- Formulaire d'ajout d'une opération récurrente -->
+    <div class="bg-white p-4 rounded-2xl shadow-xs">
+      <h3 class="font-bold text-sm text-slate-700 mb-3">Nouveau modèle mensuel</h3>
+      <form onsubmit="addRecurringTemplate(event)" class="space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+          <select id="recType" class="p-2 bg-slate-50 border rounded-xl text-xs font-semibold">
+            <option value="expense">Dépense (-)</option>
+            <option value="income">Revenu (+)</option>
+          </select>
+          <input type="number" step="0.01" id="recAmount" required placeholder="Montant (€)" class="p-2 bg-slate-50 border rounded-xl text-xs font-bold" />
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <input type="text" id="recTitle" required placeholder="Libellé (ex: Loyer)" class="col-span-2 p-2 bg-slate-50 border rounded-xl text-xs" />
+          <input type="number" min="1" max="31" id="recDay" required placeholder="Jour (1-31)" class="p-2 bg-slate-50 border rounded-xl text-xs" />
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <select id="recAccount" class="p-2 bg-slate-50 border rounded-xl text-xs"></select>
+          <select id="recCategory" class="p-2 bg-slate-50 border rounded-xl text-xs"></select>
+          <select id="recMethod" class="p-2 bg-slate-50 border rounded-xl text-xs">
+            <option value="Prélèvement">Prélèvement</option>
+            <option value="Virement">Virement</option>
+            <option value="CB">CB</option>
+            <option value="Chèque">Chèque</option>
+            <option value="Espèces">Espèces</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-slate-800 text-white text-xs font-bold rounded-xl">
+          + Enregistrer ce modèle récurrent
+        </button>
+      </form>
+    </div>
+
+    <!-- Liste des modèles récurrents -->
+    <div>
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 px-1">Mes modèles enregistrés</h3>
+      <div id="recurringList" class="space-y-2"></div>
+    </div>
+  </main>
+
+  <!-- ==================== VUE 4 : RÉGLAGES (COMPTES, CATÉGORIES, SYNCHRO) ==================== -->
+  <main id="view-settings" class="tab-view hidden mx-4 mt-4 space-y-4">
+    <!-- Gestion des comptes -->
+    <div class="bg-white p-4 rounded-2xl shadow-xs">
+      <h3 class="font-bold text-sm text-slate-700 mb-3">🏦 Mes Comptes Bancaires</h3>
+      <form onsubmit="addAccount(event)" class="flex gap-2 mb-3">
+        <input type="text" id="newAccountName" required placeholder="Nom (ex: Livret A, Joint)" class="flex-1 p-2 bg-slate-50 border rounded-xl text-xs" />
+        <input type="number" step="0.01" id="newAccountInitial" placeholder="Solde init." class="w-24 p-2 bg-slate-50 border rounded-xl text-xs" />
+        <button type="submit" class="bg-slate-900 text-white text-xs font-bold px-3 rounded-xl">+</button>
+      </form>
+      <div id="accountsManageList" class="space-y-1.5"></div>
+    </div>
+
+    <!-- Gestion des catégories -->
+    <div class="bg-white p-4 rounded-2xl shadow-xs">
+      <h3 class="font-bold text-sm text-slate-700 mb-3">🏷️ Mes Catégories</h3>
+      <form onsubmit="addCategory(event)" class="flex gap-2 mb-3">
+        <input type="text" id="newCategoryName" required placeholder="Ex: 🐾 Animaux, 🛠️ Bricolage" class="flex-1 p-2 bg-slate-50 border rounded-xl text-xs" />
+        <button type="submit" class="bg-slate-900 text-white text-xs font-bold px-3 rounded-xl">+</button>
+      </form>
+      <div id="categoriesManageList" class="flex flex-wrap gap-1.5"></div>
+    </div>
+
+    <!-- Synchronisation Famille & Sauvegarde -->
+    <div class="bg-white p-4 rounded-2xl shadow-xs space-y-3">
+      <h3 class="font-bold text-sm text-slate-700">☁️ Partage & Sauvegarde</h3>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Votre prénom (auteur de la saisie)</label>
+        <input type="text" id="userNameInput" class="w-full p-2 bg-slate-50 border rounded-xl text-xs" onchange="saveProfile()" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Identifiant commun du foyer</label>
+        <input type="text" id="familyIdInput" class="w-full p-2 bg-slate-50 border rounded-xl text-xs" onchange="saveProfile()" />
+      </div>
+      <div class="pt-2 flex gap-2">
+        <button onclick="exportData()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs">
+          ⬇️ Exporter sauvegarde (JSON)
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- BOUTON FLOTTANT AJOUTER OPÉRATION -->
+  <button onclick="openModal()" class="fixed bottom-20 right-5 w-14 h-14 bg-slate-900 text-white rounded-full shadow-xl flex items-center justify-center text-3xl font-light active:scale-95 transition z-40">
     +
   </button>
 
-  <!-- Modale d'ajout d'opération -->
+  <!-- BARRE DE NAVIGATION INFÉRIEURE -->
+  <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex justify-around py-2 safe-bottom z-30">
+    <button onclick="switchTab('operations')" id="nav-operations" class="nav-btn flex flex-col items-center text-slate-900 font-bold text-[11px]">
+      <span class="text-lg">💳</span>Opérations
+    </button>
+    <button onclick="switchTab('charts')" id="nav-charts" class="nav-btn flex flex-col items-center text-slate-400 text-[11px]">
+      <span class="text-lg">📊</span>Graphiques
+    </button>
+    <button onclick="switchTab('recurring')" id="nav-recurring" class="nav-btn flex flex-col items-center text-slate-400 text-[11px]">
+      <span class="text-lg">📅</span>Échéancier
+    </button>
+    <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex flex-col items-center text-slate-400 text-[11px]">
+      <span class="text-lg">⚙️</span>Réglages
+    </button>
+  </nav>
+
+  <!-- MODALE D'AJOUT D'OPÉRATION -->
   <div id="addModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
       <div class="flex justify-between items-center mb-4">
         <h3 class="font-bold text-lg">Nouvelle opération</h3>
         <button onclick="closeModal()" class="text-slate-400 text-xl font-bold">✕</button>
       </div>
 
       <form id="txForm" onsubmit="handleFormSubmit(event)" class="space-y-3">
-        <!-- Type Débit / Crédit -->
+        <!-- Débit / Crédit -->
         <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
           <label class="cursor-pointer">
             <input type="radio" name="type" value="expense" checked class="peer hidden" />
@@ -120,40 +242,47 @@
 
         <div>
           <label class="text-xs text-slate-500">Libellé</label>
-          <input type="text" id="title" required placeholder="Ex: Courses Leclerc, EDF, Salaire..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+          <input type="text" id="title" required placeholder="Ex: Courses, Virement, EDF..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-500">Compte</label>
+            <select id="txAccount" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"></select>
+          </div>
+          <div>
+            <label class="text-xs text-slate-500">Moyen de paiement</label>
+            <select id="paymentMethod" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+              <option value="CB">💳 Carte Bancaire</option>
+              <option value="Virement">🔄 Virement</option>
+              <option value="Prélèvement">🏦 Prélèvement</option>
+              <option value="Espèces">💵 Espèces / Liquide</option>
+              <option value="Chèque">📝 Chèque</option>
+            </select>
+          </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="text-xs text-slate-500">Catégorie</label>
-            <select id="category" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
-              <option value="Alimentation">🛒 Alimentation</option>
-              <option value="Logement & Factures">🏠 Logement & Factures</option>
-              <option value="Transport & Auto">⛽ Transport & Auto</option>
-              <option value="Loisirs & Sorties">🍽️ Loisirs & Sorties</option>
-              <option value="Santé">💊 Santé</option>
-              <option value="Enfants">🧸 Enfants</option>
-              <option value="Salaire / Revenus">💶 Salaire / Revenus</option>
-              <option value="Autre">📦 Autre</option>
-            </select>
+            <select id="category" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"></select>
           </div>
           <div>
             <label class="text-xs text-slate-500">Statut bancaire</label>
             <select id="cleared" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
-              <option value="true">✓ Pointé (Débité)</option>
+              <option value="true">✓ Pointé (Réel)</option>
               <option value="false">⏳ À venir (Prévu)</option>
             </select>
           </div>
         </div>
 
         <button type="submit" class="w-full py-3.5 bg-slate-900 text-white font-bold rounded-xl mt-2 active:scale-98 transition">
-          Enregistrer l'opération
+          Enregistrer
         </button>
       </form>
     </div>
   </div>
 
-  <!-- Firebase SDK (Modulaire via CDN) -->
   <script type="module" src="app.js"></script>
 </body>
 </html>
