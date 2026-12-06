@@ -1,11 +1,11 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { 
-  getFirestore, collection, addDoc, onSnapshot, 
-  doc, updateDoc, deleteDoc, setDoc, query, orderBy 
+import {
+  getFirestore, collection, addDoc, onSnapshot,
+  doc, updateDoc, deleteDoc, setDoc, query, orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE (Collez vos clés ici pour synchroniser à deux)
+// 1. CONFIGURATION FIREBASE (Optionnel : laissez vide pour tester en local)
 // ============================================================================
 const firebaseConfig = {
   apiKey: "",
@@ -16,7 +16,6 @@ const firebaseConfig = {
   appId: ""
 };
 
-// Données par défaut au premier lancement
 const DEFAULT_ACCOUNTS = [
   { id: 'acc_courant', name: 'Compte Courant', initialBalance: 0 }
 ];
@@ -32,7 +31,6 @@ const DEFAULT_CATEGORIES = [
   '📦 Autre'
 ];
 
-// État global
 let transactions = [];
 let accounts = [...DEFAULT_ACCOUNTS];
 let categories = [...DEFAULT_CATEGORIES];
@@ -44,23 +42,72 @@ let chartInstance = null;
 let db = null;
 let useCloud = false;
 
-let userProfile = JSON.parse(localStorage.getItem('budget_profile')) || {
-  userName: 'Moi',
-  familyId: 'foyer-commun'
+let userProfile = { userName: 'Moi', familyId: 'foyer-commun' };
+try {
+  const savedProfile = JSON.parse(localStorage.getItem('budget_profile'));
+  if (savedProfile) userProfile = { ...userProfile, ...savedProfile };
+} catch (e) {}
+
+// ============================================================================
+// 2. NAVIGATION (Définie immédiatement pour garantir l'activation des onglets)
+// ============================================================================
+window.switchTab = function(tabName) {
+  document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+  const targetView = document.getElementById(`view-${tabName}`);
+  if (targetView) targetView.classList.remove('hidden');
+
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.remove('text-slate-900', 'font-bold');
+    btn.classList.add('text-slate-400');
+  });
+  const activeBtn = document.getElementById(`nav-${tabName}`);
+  if (activeBtn) {
+    activeBtn.classList.remove('text-slate-400');
+    activeBtn.classList.add('text-slate-900', 'font-bold');
+  }
+
+  if (tabName === 'charts') {
+    renderTransactionsAndCharts();
+  }
+};
+
+window.openModal = () => {
+  const modal = document.getElementById('addModal');
+  if (modal) modal.classList.remove('hidden');
+};
+
+window.closeModal = () => {
+  const modal = document.getElementById('addModal');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.changeSelectedAccount = function(accId) {
+  selectedAccountId = accId;
+  renderAll();
+};
+
+window.changeMonth = function(delta) {
+  currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + delta, 1);
+  renderAll();
 };
 
 // ============================================================================
-// 2. INITIALISATION
+// 3. INITIALISATION
 // ============================================================================
 window.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('userNameInput').value = userProfile.userName;
-  document.getElementById('familyIdInput').value = userProfile.familyId;
-  document.getElementById('date').valueAsDate = new Date();
+  const userNameEl = document.getElementById('userNameInput');
+  const familyIdEl = document.getElementById('familyIdInput');
+  const dateEl = document.getElementById('date');
+  const projMonthEl = document.getElementById('projectionTargetMonth');
 
-  // Pré-remplir le mois cible de projection avec le mois suivant
-  const nextMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
-  document.getElementById('projectionTargetMonth').value = 
-    `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}`;
+  if (userNameEl) userNameEl.value = userProfile.userName;
+  if (familyIdEl) familyIdEl.value = userProfile.familyId;
+  if (dateEl) dateEl.valueAsDate = new Date();
+
+  if (projMonthEl) {
+    const nextMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
+    projMonthEl.value = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}`;
+  }
 
   initDatabase();
 });
@@ -73,8 +120,10 @@ function initDatabase() {
       const app = initializeApp(firebaseConfig);
       db = getFirestore(app);
       useCloud = true;
-      statusEl.textContent = `☁️ Synchronisé (${userProfile.familyId})`;
-      statusEl.className = "text-xs text-emerald-400";
+      if (statusEl) {
+        statusEl.textContent = `☁️ Synchronisé (${userProfile.familyId})`;
+        statusEl.className = "text-xs text-emerald-400";
+      }
       listenToCloudData();
     } catch (e) {
       console.error("Erreur Firebase:", e);
@@ -86,26 +135,24 @@ function initDatabase() {
 }
 
 // ============================================================================
-// 3. SYNCHRONISATION CLOUD & STOCKAGE LOCAL
+// 4. DONNÉES LOCALES & CLOUD
 // ============================================================================
 function listenToCloudData() {
   const famId = userProfile.familyId;
 
-  // 1. Écoute des opérations
   const txQuery = query(collection(db, "families", famId, "transactions"), orderBy("date", "desc"));
   onSnapshot(txQuery, (snap) => {
     transactions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderAll();
   });
 
-  // 2. Écoute des paramètres partagés (Comptes, Catégories, Modèles récurrents)
   const metaRef = doc(db, "families", famId, "settings", "metadata");
   onSnapshot(metaRef, (docSnap) => {
     if (docSnap.exists()) {
       const data = docSnap.data();
-      accounts = data.accounts?.length ? data.accounts : [...DEFAULT_ACCOUNTS];
-      categories = data.categories?.length ? data.categories : [...DEFAULT_CATEGORIES];
-      recurringTemplates = data.recurringTemplates || [];
+      accounts = Array.isArray(data.accounts) && data.accounts.length ? data.accounts : [...DEFAULT_ACCOUNTS];
+      categories = Array.isArray(data.categories) && data.categories.length ? data.categories : [...DEFAULT_CATEGORIES];
+      recurringTemplates = Array.isArray(data.recurringTemplates) ? data.recurringTemplates : [];
     } else {
       saveMetadata();
     }
@@ -114,11 +161,25 @@ function listenToCloudData() {
 }
 
 function loadLocalData() {
-  transactions = JSON.parse(localStorage.getItem('budget_transactions')) || [];
-  accounts = JSON.parse(localStorage.getItem('budget_accounts')) || [...DEFAULT_ACCOUNTS];
-  categories = JSON.parse(localStorage.getItem('budget_categories')) || [...DEFAULT_CATEGORIES];
-  recurringTemplates = JSON.parse(localStorage.getItem('budget_recurring')) || [];
+  try {
+    transactions = JSON.parse(localStorage.getItem('budget_transactions')) || [];
+    accounts = JSON.parse(localStorage.getItem('budget_accounts')) || [...DEFAULT_ACCOUNTS];
+    categories = JSON.parse(localStorage.getItem('budget_categories')) || [...DEFAULT_CATEGORIES];
+    recurringTemplates = JSON.parse(localStorage.getItem('budget_recurring')) || [];
+  } catch (e) {
+    transactions = [];
+    accounts = [...DEFAULT_ACCOUNTS];
+    categories = [...DEFAULT_CATEGORIES];
+    recurringTemplates = [];
+  }
   renderAll();
+}
+
+function persistLocal() {
+  localStorage.setItem('budget_transactions', JSON.stringify(transactions));
+  localStorage.setItem('budget_accounts', JSON.stringify(accounts));
+  localStorage.setItem('budget_categories', JSON.stringify(categories));
+  localStorage.setItem('budget_recurring', JSON.stringify(recurringTemplates));
 }
 
 async function saveMetadata() {
@@ -126,26 +187,27 @@ async function saveMetadata() {
     const metaRef = doc(db, "families", userProfile.familyId, "settings", "metadata");
     await setDoc(metaRef, { accounts, categories, recurringTemplates }, { merge: true });
   } else {
-    localStorage.setItem('budget_accounts', JSON.stringify(accounts));
-    localStorage.setItem('budget_categories', JSON.stringify(categories));
-    localStorage.setItem('budget_recurring', JSON.stringify(recurringTemplates));
+    persistLocal();
     renderAll();
   }
 }
 
 // ============================================================================
-// 4. GESTION DES OPÉRATIONS (AJOUT, POINTAGE, SUPPRESSION)
+// 5. OPÉRATIONS
 // ============================================================================
 window.handleFormSubmit = async function(e) {
   e.preventDefault();
-  const type = document.querySelector('input[name="type"]:checked').value;
+  const checkedType = document.querySelector('input[name="type"]:checked');
+  const type = checkedType ? checkedType.value : 'expense';
   const amount = parseFloat(document.getElementById('amount').value);
   const date = document.getElementById('date').value;
   const title = document.getElementById('title').value.trim();
-  const accountId = document.getElementById('txAccount').value;
+  const accountId = document.getElementById('txAccount').value || accounts[0].id;
   const paymentMethod = document.getElementById('paymentMethod').value;
-  const category = document.getElementById('category').value;
+  const category = document.getElementById('category').value || categories[0];
   const cleared = document.getElementById('cleared').value === 'true';
+
+  if (isNaN(amount) || !title || !date) return;
 
   const newTx = {
     type, amount, date, title, accountId, paymentMethod, category, cleared,
@@ -158,13 +220,13 @@ window.handleFormSubmit = async function(e) {
   } else {
     newTx.id = Date.now().toString();
     transactions.unshift(newTx);
-    localStorage.setItem('budget_transactions', JSON.stringify(transactions));
+    persistLocal();
     renderAll();
   }
 
   document.getElementById('txForm').reset();
   document.getElementById('date').valueAsDate = new Date();
-  closeModal();
+  window.closeModal();
 };
 
 window.toggleCleared = async function(id, currentStatus) {
@@ -172,9 +234,9 @@ window.toggleCleared = async function(id, currentStatus) {
     const docRef = doc(db, "families", userProfile.familyId, "transactions", id);
     await updateDoc(docRef, { cleared: !currentStatus });
   } else {
-    const tx = transactions.find(t => t.id === id);
+    const tx = transactions.find(t => String(t.id) === String(id));
     if (tx) tx.cleared = !currentStatus;
-    localStorage.setItem('budget_transactions', JSON.stringify(transactions));
+    persistLocal();
     renderAll();
   }
 };
@@ -184,25 +246,31 @@ window.deleteTransaction = async function(id) {
   if (useCloud) {
     await deleteDoc(doc(db, "families", userProfile.familyId, "transactions", id));
   } else {
-    transactions = transactions.filter(t => t.id !== id);
-    localStorage.setItem('budget_transactions', JSON.stringify(transactions));
+    transactions = transactions.filter(t => String(t.id) !== String(id));
+    persistLocal();
     renderAll();
   }
 };
 
 // ============================================================================
-// 5. ÉCHÉANCIER & PROJECTION DES DÉPENSES MENSUELLES
+// 6. ÉCHÉANCIER & PROJECTION
 // ============================================================================
 window.addRecurringTemplate = async function(e) {
   e.preventDefault();
+  const dayVal = parseInt(document.getElementById('recDay').value, 10);
+  const amountVal = parseFloat(document.getElementById('recAmount').value);
+  const titleVal = document.getElementById('recTitle').value.trim();
+
+  if (isNaN(dayVal) || dayVal < 1 || dayVal > 31 || isNaN(amountVal) || !titleVal) return;
+
   const template = {
     id: 'rec_' + Date.now(),
     type: document.getElementById('recType').value,
-    amount: parseFloat(document.getElementById('recAmount').value),
-    title: document.getElementById('recTitle').value.trim(),
-    day: parseInt(document.getElementById('recDay').value, 10),
-    accountId: document.getElementById('recAccount').value,
-    category: document.getElementById('recCategory').value,
+    amount: amountVal,
+    title: titleVal,
+    day: dayVal,
+    accountId: document.getElementById('recAccount').value || accounts[0].id,
+    category: document.getElementById('recCategory').value || categories[0],
     paymentMethod: document.getElementById('recMethod').value
   };
 
@@ -218,18 +286,17 @@ window.deleteRecurringTemplate = async function(id) {
 };
 
 window.projectRecurringToMonth = async function() {
-  const targetMonthStr = document.getElementById('projectionTargetMonth').value; // Format YYYY-MM
+  const targetMonthStr = document.getElementById('projectionTargetMonth').value;
   if (!targetMonthStr) return alert("Veuillez choisir un mois cible.");
   if (recurringTemplates.length === 0) return alert("Aucun modèle mensuel enregistré.");
 
   const [yearStr, monthStr] = targetMonthStr.split('-');
   const year = parseInt(yearStr, 10);
-  const month = parseInt(monthStr, 10); // 1 à 12
+  const month = parseInt(monthStr, 10);
   const maxDaysInMonth = new Date(year, month, 0).getDate();
 
   let count = 0;
   for (const tpl of recurringTemplates) {
-    // Filtrer si un compte spécifique est sélectionné en haut, ou projeter tout
     if (selectedAccountId !== 'ALL' && tpl.accountId !== selectedAccountId) continue;
 
     const safeDay = Math.min(tpl.day, maxDaysInMonth);
@@ -243,7 +310,7 @@ window.projectRecurringToMonth = async function() {
       accountId: tpl.accountId,
       paymentMethod: tpl.paymentMethod,
       category: tpl.category,
-      cleared: false, // Toujours créé en statut "À venir / Prévu"
+      cleared: false,
       author: userProfile.userName + ' (Auto)',
       createdAt: new Date().toISOString()
     };
@@ -258,18 +325,17 @@ window.projectRecurringToMonth = async function() {
   }
 
   if (!useCloud) {
-    localStorage.setItem('budget_transactions', JSON.stringify(transactions));
+    persistLocal();
     renderAll();
   }
 
   alert(`${count} opération(s) projetée(s) sur ${targetMonthStr} en statut « À venir » !`);
-  // Basculer automatiquement sur le mois projeté pour visualiser le résultat
   currentDate = new Date(year, month - 1, 1);
-  switchTab('operations');
+  window.switchTab('operations');
 };
 
 // ============================================================================
-// 6. GESTION DES COMPTES & CATÉGORIES
+// 7. COMPTES & CATÉGORIES
 // ============================================================================
 window.addAccount = async function(e) {
   e.preventDefault();
@@ -284,7 +350,7 @@ window.addAccount = async function(e) {
 
 window.deleteAccount = async function(id) {
   if (accounts.length <= 1) return alert("Vous devez conserver au moins un compte.");
-  if (!confirm("Supprimer ce compte ? (Les opérations liées resteront en base mais sans compte actif)")) return;
+  if (!confirm("Supprimer ce compte ?")) return;
   accounts = accounts.filter(a => a.id !== id);
   if (selectedAccountId === id) selectedAccountId = 'ALL';
   await saveMetadata();
@@ -299,58 +365,67 @@ window.addCategory = async function(e) {
   e.target.reset();
 };
 
-window.deleteCategory = async function(catName) {
+window.deleteCategoryByIndex = async function(index) {
   if (categories.length <= 1) return alert("Conservez au moins une catégorie.");
-  if (!confirm(`Supprimer la catégorie "${catName}" ?`)) return;
-  categories = categories.filter(c => c !== catName);
+  const catName = categories[index];
+  if (!catName || !confirm(`Supprimer la catégorie "${catName}" ?`)) return;
+  categories.splice(index, 1);
   await saveMetadata();
 };
 
 // ============================================================================
-// 7. RENDU VISUEL & GRAPHIQUES
+// 8. AFFICHAGE & GRAPHIQUES
 // ============================================================================
 function renderAll() {
-  populateSelects();
-  updateBalances();
-  renderMonthLabel();
-  renderTransactionsAndCharts();
-  renderRecurringList();
-  renderSettingsLists();
+  try {
+    populateSelects();
+    updateBalances();
+    renderMonthLabel();
+    renderTransactionsAndCharts();
+    renderRecurringList();
+    renderSettingsLists();
+  } catch (err) {
+    console.error("Erreur de rendu :", err);
+  }
 }
 
 function populateSelects() {
-  // Sélecteur de filtre en haut
   const filterEl = document.getElementById('accountFilter');
-  const currentFilter = filterEl.value;
-  filterEl.innerHTML = `<option value="ALL">🏦 Tous les comptes</option>` +
-    accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
-  filterEl.value = accounts.some(a => a.id === currentFilter) ? currentFilter : 'ALL';
-
-  // Sélecteurs de comptes dans les formulaires
-  const accOptions = accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
-  document.getElementById('txAccount').innerHTML = accOptions;
-  document.getElementById('recAccount').innerHTML = accOptions;
-  if (selectedAccountId !== 'ALL') {
-    document.getElementById('txAccount').value = selectedAccountId;
-    document.getElementById('recAccount').value = selectedAccountId;
+  if (filterEl) {
+    const currentFilter = filterEl.value;
+    filterEl.innerHTML = `<option value="ALL">🏦 Tous les comptes</option>` +
+      accounts.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('');
+    filterEl.value = accounts.some(a => a.id === currentFilter) ? currentFilter : 'ALL';
   }
 
-  // Sélecteurs de catégories dans les formulaires
-  const catOptions = categories.map(c => `<option value="${c}">${c}</option>`).join('');
-  document.getElementById('category').innerHTML = catOptions;
-  document.getElementById('recCategory').innerHTML = catOptions;
+  const accOptions = accounts.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('');
+  const txAcc = document.getElementById('txAccount');
+  const recAcc = document.getElementById('recAccount');
+  if (txAcc) txAcc.innerHTML = accOptions;
+  if (recAcc) recAcc.innerHTML = accOptions;
+
+  if (selectedAccountId !== 'ALL') {
+    if (txAcc) txAcc.value = selectedAccountId;
+    if (recAcc) recAcc.value = selectedAccountId;
+  }
+
+  const catOptions = categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  const txCat = document.getElementById('category');
+  const recCat = document.getElementById('recCategory');
+  if (txCat) txCat.innerHTML = catOptions;
+  if (recCat) recCat.innerHTML = catOptions;
 }
 
 function updateBalances() {
-  // Calcul des soldes initiaux selon le compte filtré
   let real = accounts
     .filter(a => selectedAccountId === 'ALL' || a.id === selectedAccountId)
-    .reduce((sum, a) => sum + (a.initialBalance || 0), 0);
+    .reduce((sum, a) => sum + (parseFloat(a.initialBalance) || 0), 0);
   let forecast = real;
 
   transactions.forEach(tx => {
     if (selectedAccountId !== 'ALL' && tx.accountId !== selectedAccountId) return;
-    const val = tx.type === 'income' ? tx.amount : -tx.amount;
+    const amt = parseFloat(tx.amount) || 0;
+    const val = tx.type === 'income' ? amt : -amt;
     forecast += val;
     if (tx.cleared) real += val;
   });
@@ -373,7 +448,7 @@ function getPaymentBadge(method) {
     'Espèces': '💵 Espèces',
     'Chèque': '📝 Chèque'
   };
-  return map[method] || method || '💳 CB';
+  return map[method] || escapeHtml(method || '💳 CB');
 }
 
 function renderTransactionsAndCharts() {
@@ -382,8 +457,8 @@ function renderTransactionsAndCharts() {
 
   const filteredTx = transactions
     .filter(tx => {
-      const d = new Date(tx.date);
-      const matchDate = d.getFullYear() === year && d.getMonth() === month;
+      const d = new Date(tx.date + 'T00:00:00');
+      const matchDate = !isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month;
       const matchAccount = selectedAccountId === 'ALL' || tx.accountId === selectedAccountId;
       return matchDate && matchAccount;
     })
@@ -401,41 +476,49 @@ function renderTransactionsAndCharts() {
   }
 
   filteredTx.forEach(tx => {
+    const amt = parseFloat(tx.amount) || 0;
     if (tx.type === 'income') {
-      monthInc += tx.amount;
+      monthInc += amt;
     } else {
-      monthExp += tx.amount;
-      categoryTotals[tx.category] = (categoryTotals[tx.category] || 0) + tx.amount;
+      monthExp += amt;
+      const catKey = tx.category || '📦 Autre';
+      categoryTotals[catKey] = (categoryTotals[catKey] || 0) + amt;
     }
 
     const isIncome = tx.type === 'income';
-    const dateStr = new Date(tx.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+    const dObj = new Date(tx.date + 'T00:00:00');
+    const dateStr = !isNaN(dObj.getTime())
+      ? dObj.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
+      : tx.date;
+
     const accObj = accounts.find(a => a.id === tx.accountId);
-    const accBadge = (selectedAccountId === 'ALL' && accObj) ? `<span class="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[10px]">${accObj.name}</span>` : '';
+    const accBadge = (selectedAccountId === 'ALL' && accObj)
+      ? `<span class="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[10px]">${escapeHtml(accObj.name)}</span>`
+      : '';
 
     const item = document.createElement('div');
     item.className = `bg-white p-3 rounded-2xl shadow-2xs flex items-center justify-between border-l-4 ${tx.cleared ? 'border-emerald-500' : 'border-amber-400 bg-amber-50/30'}`;
 
     item.innerHTML = `
       <div class="flex items-center gap-2.5 overflow-hidden">
-        <button onclick="toggleCleared('${tx.id}', ${tx.cleared})" class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border ${tx.cleared ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-700 border-amber-300'}">
+        <button type="button" onclick="toggleCleared('${escapeHtml(String(tx.id))}', ${Boolean(tx.cleared)})" class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border ${tx.cleared ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-700 border-amber-300'}">
           ${tx.cleared ? '✓' : '⏳'}
         </button>
         <div class="truncate">
           <div class="flex items-center gap-1.5">
-            <p class="font-semibold text-sm text-slate-800 truncate">${tx.title}</p>
+            <p class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(tx.title)}</p>
             ${accBadge}
           </div>
           <p class="text-[11px] text-slate-400 truncate">
-            ${dateStr} • ${getPaymentBadge(tx.paymentMethod)} • ${tx.category} • <span class="text-slate-500">${tx.author || ''}</span>
+            ${dateStr} • ${getPaymentBadge(tx.paymentMethod)} • ${escapeHtml(tx.category || '')} • <span class="text-slate-500">${escapeHtml(tx.author || '')}</span>
           </p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0 ml-2">
         <span class="font-bold text-sm ${isIncome ? 'text-emerald-600' : 'text-slate-800'}">
-          ${isIncome ? '+' : '-'}${formatEuro(tx.amount)}
+          ${isIncome ? '+' : '-'}${formatEuro(amt)}
         </span>
-        <button onclick="deleteTransaction('${tx.id}')" class="text-slate-300 hover:text-rose-500 text-xs p-1">🗑️</button>
+        <button type="button" onclick="deleteTransaction('${escapeHtml(String(tx.id))}')" class="text-slate-300 hover:text-rose-500 text-xs p-1">🗑️</button>
       </div>
     `;
     listEl.appendChild(item);
@@ -448,14 +531,20 @@ function renderTransactionsAndCharts() {
 }
 
 function updateChartAndBreakdown(categoryTotals, totalExp) {
-  const ctx = document.getElementById('expenseChart').getContext('2d');
+  const canvasEl = document.getElementById('expenseChart');
+  const breakdownEl = document.getElementById('categoryBreakdown');
+  if (!canvasEl || !breakdownEl || typeof Chart === 'undefined') return;
+
   const labels = Object.keys(categoryTotals);
   const data = Object.values(categoryTotals);
   const colors = ['#0f172a', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
 
-  if (chartInstance) chartInstance.destroy();
+  if (chartInstance) {
+    chartInstance.destroy();
+    chartInstance = null;
+  }
 
-  chartInstance = new Chart(ctx, {
+  chartInstance = new Chart(canvasEl.getContext('2d'), {
     type: 'doughnut',
     data: {
       labels: labels.length ? labels : ['Aucune dépense'],
@@ -475,8 +564,6 @@ function updateChartAndBreakdown(categoryTotals, totalExp) {
     }
   });
 
-  // Liste détaillée avec pourcentages
-  const breakdownEl = document.getElementById('categoryBreakdown');
   if (!labels.length) {
     breakdownEl.innerHTML = `<p class="text-xs text-slate-400">Aucune dépense enregistrée ce mois-ci.</p>`;
     return;
@@ -489,7 +576,7 @@ function updateChartAndBreakdown(categoryTotals, totalExp) {
       const pct = totalExp > 0 ? Math.round((item.val / totalExp) * 100) : 0;
       return `
         <div class="flex justify-between items-center py-1 border-b border-slate-100 last:border-0">
-          <span class="text-xs font-medium text-slate-700">${item.cat}</span>
+          <span class="text-xs font-medium text-slate-700">${escapeHtml(item.cat)}</span>
           <div class="text-right">
             <span class="text-xs font-bold text-slate-900">${formatEuro(item.val)}</span>
             <span class="text-[10px] text-slate-400 ml-1">(${pct}%)</span>
@@ -501,6 +588,8 @@ function updateChartAndBreakdown(categoryTotals, totalExp) {
 
 function renderRecurringList() {
   const listEl = document.getElementById('recurringList');
+  if (!listEl) return;
+
   if (recurringTemplates.length === 0) {
     listEl.innerHTML = `<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl text-center">Aucun modèle enregistré. Ajoutez vos charges fixes ci-dessus.</p>`;
     return;
@@ -511,14 +600,14 @@ function renderRecurringList() {
     return `
       <div class="bg-white p-3 rounded-2xl shadow-2xs flex justify-between items-center">
         <div>
-          <p class="text-xs font-bold text-slate-800">Le ${tpl.day} du mois • ${tpl.title}</p>
-          <p class="text-[11px] text-slate-400">${acc} • ${tpl.paymentMethod} • ${tpl.category}</p>
+          <p class="text-xs font-bold text-slate-800">Le ${tpl.day} du mois • ${escapeHtml(tpl.title)}</p>
+          <p class="text-[11px] text-slate-400">${escapeHtml(acc)} • ${escapeHtml(tpl.paymentMethod)} • ${escapeHtml(tpl.category)}</p>
         </div>
         <div class="flex items-center gap-2">
           <span class="text-xs font-bold ${tpl.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">
             ${tpl.type === 'income' ? '+' : '-'}${formatEuro(tpl.amount)}
           </span>
-          <button onclick="deleteRecurringTemplate('${tpl.id}')" class="text-slate-300 hover:text-rose-500 text-xs">🗑️</button>
+          <button type="button" onclick="deleteRecurringTemplate('${escapeHtml(tpl.id)}')" class="text-slate-300 hover:text-rose-500 text-xs">🗑️</button>
         </div>
       </div>
     `;
@@ -526,60 +615,46 @@ function renderRecurringList() {
 }
 
 function renderSettingsLists() {
-  // Liste des comptes
-  document.getElementById('accountsManageList').innerHTML = accounts.map(acc => `
-    <div class="flex justify-between items-center bg-slate-50 px-3 py-2 rounded-xl text-xs">
-      <div>
-        <span class="font-bold text-slate-800">${acc.name}</span>
-        <span class="text-slate-400 ml-2">(Init: ${formatEuro(acc.initialBalance || 0)})</span>
+  const accListEl = document.getElementById('accountsManageList');
+  const catListEl = document.getElementById('categoriesManageList');
+
+  if (accListEl) {
+    accListEl.innerHTML = accounts.map(acc => `
+      <div class="flex justify-between items-center bg-slate-50 px-3 py-2 rounded-xl text-xs">
+        <div>
+          <span class="font-bold text-slate-800">${escapeHtml(acc.name)}</span>
+          <span class="text-slate-400 ml-2">(Init: ${formatEuro(acc.initialBalance || 0)})</span>
+        </div>
+        <button type="button" onclick="deleteAccount('${escapeHtml(acc.id)}')" class="text-rose-500 font-bold px-1">✕</button>
       </div>
-      <button onclick="deleteAccount('${acc.id}')" class="text-rose-500 font-bold">✕</button>
-    </div>
-  `).join('');
+    `).join('');
+  }
 
-  // Liste des catégories
-  document.getElementById('categoriesManageList').innerHTML = categories.map(cat => `
-    <span class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg text-xs">
-      ${cat}
-      <button onclick="deleteCategory('${cat.replace(/'/g, "\\'")}')" class="text-slate-400 hover:text-rose-600 font-bold">×</button>
-    </span>
-  `).join('');
+  if (catListEl) {
+    catListEl.innerHTML = categories.map((cat, idx) => `
+      <span class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg text-xs">
+        ${escapeHtml(cat)}
+        <button type="button" onclick="deleteCategoryByIndex(${idx})" class="text-slate-400 hover:text-rose-600 font-bold">×</button>
+      </span>
+    `).join('');
+  }
 }
 
 // ============================================================================
-// 8. NAVIGATION & UTILITAIRES
+// 9. UTILITAIRES
 // ============================================================================
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function formatEuro(num) {
-  return num.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  return (parseFloat(num) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 }
-
-window.changeSelectedAccount = function(accId) {
-  selectedAccountId = accId;
-  renderAll();
-};
-
-window.changeMonth = function(delta) {
-  currentDate.setMonth(currentDate.getMonth() + delta);
-  renderAll();
-};
-
-window.switchTab = function(tabName) {
-  document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
-  document.getElementById(`view-${tabName}`).classList.remove('hidden');
-
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.remove('text-slate-900', 'font-bold');
-    btn.classList.add('text-slate-400');
-  });
-  const activeBtn = document.getElementById(`nav-${tabName}`);
-  activeBtn.classList.remove('text-slate-400');
-  activeBtn.classList.add('text-slate-900', 'font-bold');
-
-  if (tabName === 'charts') renderTransactionsAndCharts();
-};
-
-window.openModal = () => document.getElementById('addModal').classList.remove('hidden');
-window.closeModal = () => document.getElementById('addModal').classList.add('hidden');
 
 window.saveProfile = function() {
   userProfile.userName = document.getElementById('userNameInput').value.trim() || 'Moi';
