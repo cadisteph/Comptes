@@ -851,6 +851,21 @@
     });
   }
 
+  function hideSplashAndCheckAuth() {
+    setTimeout(function () {
+      const splash = document.getElementById("splashScreen");
+      if (splash) {
+        splash.classList.add("fade-out");
+      }
+      setTimeout(function () {
+        if (splash) {
+          splash.classList.add("hidden");
+        }
+        initFirebaseAndAuth();
+      }, 500);
+    }, 1500);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     loadLocalData();
     document.getElementById("userNameInput").value = userProfile.userName;
@@ -863,6 +878,6 @@
 
     bindEvents();
     renderAll();
-    initFirebaseAndAuth();
+    hideSplashAndCheckAuth();
   });
 })();
