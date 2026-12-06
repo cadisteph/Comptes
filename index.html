@@ -6,21 +6,39 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Budget Famille</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="icon.png" />
   <link rel="icon" type="image/png" href="icon.png" />
-  <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     body { -webkit-tap-highlight-color: transparent; padding-bottom: 95px; }
     .safe-top { padding-top: env(safe-area-inset-top); }
     .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+    #splashScreen {
+      transition: opacity 0.5s ease-in-out;
+      z-index: 100;
+    }
+    #splashScreen.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans antialiased">
 
-  <!-- ÉCRAN DE CONNEXION GOOGLE (AFFICHÉ TANT QUE NON CONNECTÉ) -->
-  <div id="authGate" class="fixed inset-0 bg-slate-900 text-white z-50 flex flex-col items-center justify-center p-6 text-center">
+  <!-- PAGE D'ACCUEIL (1,5 SECONDE) -->
+  <div id="splashScreen" class="fixed inset-0 bg-slate-950 flex flex-col items-center justify-center p-4">
+    <img
+      src="accueil-foyer.jpg"
+      alt="Gestion Budget Foyer"
+      class="w-full h-full max-w-md max-h-[85vh] object-contain rounded-3xl shadow-2xl"
+    />
+  </div>
+
+  <!-- ÉCRAN DE CONNEXION GOOGLE -->
+  <div id="authGate" class="hidden fixed inset-0 bg-slate-900 text-white z-50 flex flex-col items-center justify-center p-6 text-center">
     <div class="max-w-sm w-full bg-slate-800 border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-4">
       <div class="text-4xl">🔐</div>
       <h2 class="text-xl font-bold">Budget Famille Privé</h2>
@@ -35,7 +53,7 @@
     </div>
   </div>
 
-  <!-- APPLICATION PRINCIPALE (MASQUÉE TANT QUE NON CONNECTÉ) -->
+  <!-- APPLICATION PRINCIPALE -->
   <div id="appShell" class="hidden">
     <header class="bg-slate-900 text-white p-5 rounded-b-3xl shadow-lg safe-top">
       <div class="flex justify-between items-center mb-3 gap-2">
