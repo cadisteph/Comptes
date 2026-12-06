@@ -21,7 +21,7 @@
     <div class="flex justify-between items-center mb-3">
       <div>
         <h1 class="text-xl font-bold tracking-tight">Budget Famille</h1>
-        <p id="syncStatus" class="text-xs text-amber-400">Mode Local</p>
+        <p id="syncStatus" class="text-xs text-amber-400">Connexion...</p>
       </div>
       <select id="accountFilter" class="bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 outline-none">
         <option value="ALL">🏦 Tous les comptes</option>
@@ -30,7 +30,7 @@
 
     <div class="grid grid-cols-2 gap-3">
       <div class="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
-        <span class="text-xs text-slate-400 block">Solde Banque (Réel)</span>
+        <span class="text-xs text-slate-400 block">Solde Pointé (Réel)</span>
         <span id="realBalance" class="text-lg sm:text-xl font-bold text-emerald-400">0,00 €</span>
       </div>
       <div class="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
@@ -88,7 +88,7 @@
 
   <!-- VUE 3 : ÉCHÉANCIER -->
   <main id="view-recurring" class="tab-view hidden mx-4 mt-4 space-y-4">
-    <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-sm">
+    <div id="projectionBox" class="bg-slate-900 text-white p-4 rounded-2xl shadow-sm">
       <h3 class="font-bold text-sm mb-1">Projeter mes opérations récurrentes</h3>
       <p class="text-xs text-slate-400 mb-3">Générez en un clic vos dépenses/revenus fixes en statut « À venir » sur le mois choisi.</p>
       <div class="flex gap-2">
@@ -99,7 +99,7 @@
       </div>
     </div>
 
-    <div class="bg-white p-4 rounded-2xl shadow-xs">
+    <div id="recurringFormBox" class="bg-white p-4 rounded-2xl shadow-xs">
       <h3 class="font-bold text-sm text-slate-700 mb-3">Nouveau modèle mensuel</h3>
       <form id="recurringForm" class="space-y-2.5">
         <div class="grid grid-cols-2 gap-2">
@@ -139,6 +139,16 @@
   <!-- VUE 4 : RÉGLAGES -->
   <main id="view-settings" class="tab-view hidden mx-4 mt-4 space-y-4">
     <div class="bg-white p-4 rounded-2xl shadow-xs">
+      <label class="flex items-center justify-between cursor-pointer">
+        <div>
+          <span class="font-bold text-sm text-slate-700 block">🔒 Mode Lecture seule (iPhone)</span>
+          <span class="text-xs text-slate-400">Empêche tout ajout, modification ou suppression sur cet appareil.</span>
+        </div>
+        <input type="checkbox" id="readOnlyToggle" class="w-5 h-5 accent-slate-900" />
+      </label>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl shadow-xs">
       <h3 class="font-bold text-sm text-slate-700 mb-3">🏦 Mes Comptes Bancaires</h3>
       <form id="accountForm" class="flex gap-2 mb-3">
         <input type="text" id="newAccountName" required placeholder="Nom (ex: Livret A, Joint)" class="flex-1 p-2 bg-slate-50 border rounded-xl text-xs" />
@@ -164,12 +174,15 @@
         <input type="text" id="userNameInput" class="w-full p-2 bg-slate-50 border rounded-xl text-xs" />
       </div>
       <div>
-        <label class="block text-xs text-slate-500 mb-1">Identifiant commun du foyer</label>
+        <label class="block text-xs text-slate-500 mb-1">Identifiant commun du foyer (identique sur Mac et iPhones)</label>
         <input type="text" id="familyIdInput" class="w-full p-2 bg-slate-50 border rounded-xl text-xs" />
       </div>
-      <div class="pt-2">
-        <button type="button" id="exportBtn" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs">
-          ⬇️ Exporter sauvegarde (JSON)
+      <div class="pt-2 flex gap-2">
+        <button type="button" id="exportBtn" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs">
+          ⬇️ Exporter (JSON)
+        </button>
+        <button type="button" id="forcePushBtn" class="flex-1 py-2 bg-sky-100 hover:bg-sky-200 text-sky-900 font-semibold rounded-xl text-xs">
+          ☁️ Envoyer données locales
         </button>
       </div>
     </div>
