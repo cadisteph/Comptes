@@ -32,7 +32,11 @@
   let currentDate = new Date();
   let chartInstance = null;
   let readOnly = false;
-  let userProfile = { userName: "Moi", familyId: "foyer-c1ef4-prive" };
+  let userProfile = {
+    userName: "Moi",
+    familyId: "foyer-c1ef4-prive",
+    defaultAccountId: "ALL"
+  };
 
   let auth = null;
   let authModule = null;
@@ -58,6 +62,16 @@
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     }) + " €";
+  }
+
+  function applyDefaultAccountSelection() {
+    const defId = userProfile.defaultAccountId || "ALL";
+    const exists = defId === "ALL" || accounts.some(function (a) { return a.id === defId; });
+    selectedAccountId = exists ? defId : "ALL";
+    const filterEl = document.getElementById("accountFilter");
+    if (filterEl) {
+      filterEl.value = selectedAccountId;
+    }
   }
 
   function loadLocalData() {
@@ -335,13 +349,28 @@
   function populateSelects() {
     const filterEl = document.getElementById("accountFilter");
     if (filterEl) {
-      const prev = filterEl.value;
       filterEl.innerHTML =
         '<option value="ALL">🏦 Tous les comptes</option>' +
         accounts.map(function (a) {
           return '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.name) + "</option>";
         }).join("");
-      filterEl.value = accounts.some(function (a) { return a.id === prev; }) ? prev : "ALL";
+      const exists = selectedAccountId === "ALL" || accounts.some(function (a) { return a.id === selectedAccountId; });
+      selectedAccountId = exists ? selectedAccountId : "ALL";
+      filterEl.value = selectedAccountId;
+    }
+
+    const defAccEl = document.getElementById("defaultAccountSelect");
+    if (defAccEl) {
+      defAccEl.innerHTML =
+        '<option value="ALL">🏦 Tous les comptes</option>' +
+        accounts.map(function (a) {
+          return '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.name) + "</option>";
+        }).join("");
+      const defExists = userProfile.defaultAccountId === "ALL" || accounts.some(function (a) { return a.id === userProfile.defaultAccountId; });
+      if (!defExists) {
+        userProfile.defaultAccountId = "ALL";
+      }
+      defAccEl.value = userProfile.defaultAccountId || "ALL";
     }
 
     const accOpts = accounts.map(function (a) {
@@ -652,6 +681,13 @@
       renderAll();
     });
 
+    document.getElementById("defaultAccountSelect").addEventListener("change", function (e) {
+      userProfile.defaultAccountId = e.target.value || "ALL";
+      applyDefaultAccountSelection();
+      saveLocalData();
+      renderAll();
+    });
+
     document.getElementById("txForm").addEventListener("submit", function (e) {
       e.preventDefault();
       if (readOnly) return;
@@ -831,6 +867,7 @@
         const id = delAccBtn.getAttribute("data-del-acc");
         accounts = accounts.filter(function (a) { return String(a.id) !== String(id); });
         if (selectedAccountId === id) selectedAccountId = "ALL";
+        if (userProfile.defaultAccountId === id) userProfile.defaultAccountId = "ALL";
         saveLocalData();
         syncMetadataToCloud();
         renderAll();
@@ -868,6 +905,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     loadLocalData();
+    applyDefaultAccountSelection();
     document.getElementById("userNameInput").value = userProfile.userName;
     document.getElementById("familyIdInput").value = userProfile.familyId;
     document.getElementById("date").valueAsDate = new Date();
