@@ -34,6 +34,9 @@
   let readOnly = false;
   let userProfile = { userName: "Moi", familyId: "foyer-c1ef4-prive" };
 
+  let auth = null;
+  let authModule = null;
+  let currentUser = null;
   let db = null;
   let fsModule = null;
   let useCloud = false;
@@ -90,85 +93,196 @@
     localStorage.setItem("budget_recurring", JSON.stringify(recurringTemplates));
   }
 
-  function initCloud() {
+  function setAuthError(msg) {
+    const errEl = document.getElementById("authError");
+    if (!errEl) return;
+    if (msg) {
+      errEl.textContent = msg;
+      errEl.classList.remove("hidden");
+    } else {
+      errEl.textContent = "";
+      errEl.classList.add("hidden");
+    }
+  }
+
+  function toggleAuthenticatedUI(isAuthenticated) {
+    const gate = document.getElementById("authGate");
+    const shell = document.getElementById("appShell");
+    const emailLabel = document.getElementById("connectedEmailLabel");
+
+    if (isAuthenticated && currentUser) {
+      if (gate) gate.classList.add("hidden");
+      if (shell) shell.classList.remove("hidden");
+      if (emailLabel) emailLabel.textContent = currentUser.email || "Connecté";
+    } else {
+      if (gate) gate.classList.remove("hidden");
+      if (shell) shell.classList.add("hidden");
+      if (emailLabel) emailLabel.textContent = "-";
+    }
+  }
+
+  function stopCloudListeners() {
+    if (unsubscribeTx) {
+      unsubscribeTx();
+      unsubscribeTx = null;
+    }
+    if (unsubscribeMeta) {
+      unsubscribeMeta();
+      unsubscribeMeta = null;
+    }
+    useCloud = false;
+  }
+
+  function initFirebaseAndAuth() {
     const statusEl = document.getElementById("syncStatus");
     import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js")
       .then(function (appMod) {
-        return import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
-          .then(function (fs) {
-            const app = appMod.initializeApp(FIREBASE_CONFIG);
-            db = fs.getFirestore(app);
-            fsModule = fs;
-            useCloud = true;
-            if (statusEl) {
-              statusEl.textContent = "☁️ Synchro active (" + userProfile.familyId + ")";
-              statusEl.className = "text-xs text-emerald-400";
+        const app = appMod.initializeApp(FIREBASE_CONFIG);
+        return Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
+        ]).then(function (mods) {
+          authModule = mods[0];
+          fsModule = mods[1];
+          auth = authModule.getAuth(app);
+          db = fsModule.getFirestore(app);
+
+          authModule.getRedirectResult(auth).catch(function (err) {
+            if (err && err.message) {
+              setAuthError("Erreur de connexion : " + err.message);
             }
-            listenCloud();
           });
+
+          authModule.onAuthStateChanged(auth, function (user) {
+            currentUser = user;
+            if (user) {
+              setAuthError("");
+              toggleAuthenticatedUI(true);
+              useCloud = true;
+              if (statusEl) {
+                statusEl.textContent = "☁️ Synchro active (" + userProfile.familyId + ")";
+                statusEl.className = "text-xs text-emerald-400";
+              }
+              listenCloud();
+            } else {
+              stopCloudListeners();
+              toggleAuthenticatedUI(false);
+            }
+          });
+        });
       })
       .catch(function (err) {
         console.error("Erreur Firebase:", err);
-        if (statusEl) statusEl.textContent = "Mode Local (hors ligne)";
+        setAuthError("Impossible de charger Firebase Auth.");
       });
   }
 
+  function signInWithGoogle() {
+    if (!auth || !authModule) return;
+    setAuthError("");
+    const provider = new authModule.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    authModule.signInWithPopup(auth, provider).catch(function (err) {
+      if (err && (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment")) {
+        authModule.signInWithRedirect(auth, provider).catch(function (redErr) {
+          setAuthError("Connexion impossible : " + (redErr.message || redErr.code));
+        });
+      } else if (err && err.code !== "auth/popup-closed-by-user") {
+        setAuthError("Connexion refusée : " + (err.message || err.code));
+      }
+    });
+  }
+
+  function signOutGoogle() {
+    if (!auth || !authModule) return;
+    stopCloudListeners();
+    authModule.signOut(auth).catch(function (err) {
+      console.error("Erreur déconnexion:", err);
+    });
+  }
+
+  function handleFirestoreError(err) {
+    console.error("Erreur Firestore:", err);
+    const statusEl = document.getElementById("syncStatus");
+    if (err && err.code === "permission-denied") {
+      if (statusEl) {
+        statusEl.textContent = "🔒 Accès refusé (e-mail non autorisé)";
+        statusEl.className = "text-xs text-rose-400";
+      }
+      setAuthError("Votre compte Google (" + (currentUser ? currentUser.email : "") + ") n'est pas autorisé dans les règles Firestore.");
+      stopCloudListeners();
+      toggleAuthenticatedUI(false);
+    }
+  }
+
   function listenCloud() {
-    if (!useCloud || !db || !fsModule) return;
+    if (!useCloud || !db || !fsModule || !currentUser) return;
     if (unsubscribeTx) unsubscribeTx();
     if (unsubscribeMeta) unsubscribeMeta();
 
     const famId = userProfile.familyId || "foyer-c1ef4-prive";
     const statusEl = document.getElementById("syncStatus");
-    if (statusEl) statusEl.textContent = "☁️ Synchro active (" + famId + ")";
+    if (statusEl) {
+      statusEl.textContent = "☁️ Synchro active (" + famId + ")";
+      statusEl.className = "text-xs text-emerald-400";
+    }
 
     const txCol = fsModule.collection(db, "families", famId, "transactions");
-    unsubscribeTx = fsModule.onSnapshot(txCol, function (snap) {
-      transactions = snap.docs.map(function (d) {
-        return Object.assign({ id: d.id }, d.data());
-      });
-      saveLocalData();
-      renderAll();
-    });
-
-    const metaDoc = fsModule.doc(db, "families", famId, "settings", "metadata");
-    unsubscribeMeta = fsModule.onSnapshot(metaDoc, function (docSnap) {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (Array.isArray(data.accounts) && data.accounts.length) accounts = data.accounts;
-        if (Array.isArray(data.categories) && data.categories.length) categories = data.categories;
-        if (Array.isArray(data.recurringTemplates)) recurringTemplates = data.recurringTemplates;
+    unsubscribeTx = fsModule.onSnapshot(
+      txCol,
+      function (snap) {
+        transactions = snap.docs.map(function (d) {
+          return Object.assign({ id: d.id }, d.data());
+        });
         saveLocalData();
         renderAll();
-      } else if (!readOnly) {
-        syncMetadataToCloud();
-      }
-    });
+      },
+      handleFirestoreError
+    );
+
+    const metaDoc = fsModule.doc(db, "families", famId, "settings", "metadata");
+    unsubscribeMeta = fsModule.onSnapshot(
+      metaDoc,
+      function (docSnap) {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (Array.isArray(data.accounts) && data.accounts.length) accounts = data.accounts;
+          if (Array.isArray(data.categories) && data.categories.length) categories = data.categories;
+          if (Array.isArray(data.recurringTemplates)) recurringTemplates = data.recurringTemplates;
+          saveLocalData();
+          renderAll();
+        } else if (!readOnly) {
+          syncMetadataToCloud();
+        }
+      },
+      handleFirestoreError
+    );
   }
 
   function syncMetadataToCloud() {
-    if (!useCloud || !db || !fsModule || readOnly) return;
+    if (!useCloud || !db || !fsModule || !currentUser || readOnly) return;
     const famId = userProfile.familyId || "foyer-c1ef4-prive";
     const metaDoc = fsModule.doc(db, "families", famId, "settings", "metadata");
     fsModule.setDoc(metaDoc, {
       accounts: accounts,
       categories: categories,
       recurringTemplates: recurringTemplates
-    }, { merge: true });
+    }, { merge: true }).catch(handleFirestoreError);
   }
 
   function syncTxToCloud(tx) {
-    if (!useCloud || !db || !fsModule || readOnly) return;
+    if (!useCloud || !db || !fsModule || !currentUser || readOnly) return;
     const famId = userProfile.familyId || "foyer-c1ef4-prive";
     const txDoc = fsModule.doc(db, "families", famId, "transactions", String(tx.id));
-    fsModule.setDoc(txDoc, tx);
+    fsModule.setDoc(txDoc, tx).catch(handleFirestoreError);
   }
 
   function removeTxFromCloud(id) {
-    if (!useCloud || !db || !fsModule || readOnly) return;
+    if (!useCloud || !db || !fsModule || !currentUser || readOnly) return;
     const famId = userProfile.familyId || "foyer-c1ef4-prive";
     const txDoc = fsModule.doc(db, "families", famId, "transactions", String(id));
-    fsModule.deleteDoc(txDoc);
+    fsModule.deleteDoc(txDoc).catch(handleFirestoreError);
   }
 
   function switchTab(tabName) {
@@ -499,6 +613,9 @@
   }
 
   function bindEvents() {
+    document.getElementById("googleLoginBtn").addEventListener("click", signInWithGoogle);
+    document.getElementById("logoutBtn").addEventListener("click", signOutGoogle);
+
     document.querySelectorAll(".nav-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         switchTab(btn.getAttribute("data-tab"));
@@ -746,6 +863,6 @@
 
     bindEvents();
     renderAll();
-    initCloud();
+    initFirebaseAndAuth();
   });
 })();
