@@ -10,7 +10,7 @@
   };
 
   const DEFAULT_ACCOUNTS = [
-    { id: "acc_courant", name: "Compte Courant", initialBalance: 0 }
+    { id: "acc_courant", name: "👫 Compte Courant", initialBalance: 0 }
   ];
 
   const DEFAULT_CATEGORIES = [
