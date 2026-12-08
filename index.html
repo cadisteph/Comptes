@@ -179,7 +179,12 @@
       </div>
 
       <div>
-        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 px-1">Mes modèles enregistrés</h3>
+        <div class="flex justify-between items-center gap-2 mb-2 px-1">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mes modèles enregistrés</h3>
+          <select id="recurringAccountFilter" class="bg-white text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-xl border border-slate-200 outline-none">
+            <option value="ALL">🏦 Tous les comptes</option>
+          </select>
+        </div>
         <div id="recurringList" class="space-y-2"></div>
       </div>
     </main>
@@ -344,6 +349,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
