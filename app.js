@@ -14,13 +14,17 @@
   ];
 
   const DEFAULT_CATEGORIES = [
+    "💶 Salaire / Revenus",
     "🛒 Alimentation",
     "🏠 Logement & Factures",
+    "📡 Abonnement",
+    "🏦 Banque",
     "⛽ Transport & Auto",
     "🍽️ Loisirs & Sorties",
+    "🏛️ Assurance",
     "💊 Santé",
+    "🚬 Tabac",
     "🧸 Enfants",
-    "💶 Salaire / Revenus",
     "📦 Autre"
   ];
 
@@ -452,8 +456,10 @@
       "CB": "💳 CB",
       "Virement": "🔄 Virement",
       "Prélèvement": "🏦 Prélèv.",
-      "Espèces": "💵 Espèces",
-      "Chèque": "📝 Chèque"
+      "Retrait Espèces": "💵 Retrait",
+      "Chèque": "🎫 Chèque",
+      "Dépôt espèces": "💶 Dépôt epèces",
+      "Dépôt chèque": "🎫 Dépôt chèque"
     };
     return map[method] || escapeHtml(method || "💳 CB");
   }
