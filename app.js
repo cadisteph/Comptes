@@ -715,7 +715,7 @@
       .join("");
   }
 
-  function renderRecurringList() {
+function renderRecurringList() {
     const listEl = document.getElementById("recurringList");
     if (!listEl) return;
 
@@ -724,7 +724,14 @@
       return;
     }
 
-    listEl.innerHTML = recurringTemplates.map(function (tpl) {
+    const sortedTemplates = recurringTemplates.slice().sort(function (a, b) {
+      const dayA = parseInt(a.day, 10) || 99;
+      const dayB = parseInt(b.day, 10) || 99;
+      if (dayA !== dayB) return dayA - dayB;
+      return String(a.title || "").localeCompare(String(b.title || ""), "fr");
+    });
+
+    listEl.innerHTML = sortedTemplates.map(function (tpl) {
       const acc = accounts.find(function (a) { return a.id === tpl.accountId; });
       return (
         '<div class="bg-white p-3 rounded-2xl shadow-2xs flex justify-between items-center">' +
