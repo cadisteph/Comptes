@@ -932,7 +932,7 @@
         }
         initFirebaseAndAuth();
       }, 500);
-    }, 2000);
+    }, 3000);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
