@@ -454,16 +454,16 @@
   function getPaymentBadge(method) {
     const map = {
       "CB": "💳 CB",
-      "Virement": "🔄 Virement",
-      "Prélèvement": "🏦 Prélèv.",
-      "Retrait Espèces": "💵 Retrait",
+      "Virement": "♻️ Virement",
+      "Prélèvement": "💸 Prélèv.",
+      "Retrait Espèces": "💶 Retrait",
       "Chèque": "🎫 Chèque",
       "Dépôt espèces": "💶 Dépôt epèces",
       "Dépôt chèque": "🎫 Dépôt chèque"
     };
     return map[method] || escapeHtml(method || "💳 CB");
   }
-
+  
   function renderTransactionsAndCharts() {
     const year = currentDate.getFullYear();
     const month = currentDate.getMonth();
