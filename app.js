@@ -10,22 +10,22 @@
   };
 
   const DEFAULT_ACCOUNTS = [
-    { id: "acc_courant", name: "👫 Compte Courant", initialBalance: 0 }
+    { id: "acc_courant", name: " Compte Courant", initialBalance: 0 }
   ];
 
   const DEFAULT_CATEGORIES = [
-    "💶 Salaire / Revenus",
-    "🛒 Alimentation",
-    "🏠 Logement & Factures",
-    "📡 Abonnement",
-    "🏦 Banque",
-    "⛽ Transport & Auto",
-    "🍽️ Loisirs & Sorties",
-    "🏛️ Assurance",
-    "💊 Santé",
-    "🚬 Tabac",
-    "🧸 Enfants",
-    "📦 Autre"
+    " Salaire / Revenus",
+    " Alimentation",
+    " Logement & Factures",
+    " Abonnement",
+    " Banque",
+    " Transport & Auto",
+    " Loisirs & Sorties",
+    " Assurance",
+    " Santé",
+    " Tabac",
+    " Enfants",
+    " Autre"
   ];
 
   let transactions = [];
@@ -41,6 +41,11 @@
     defaultAccountId: "acc_courant"
   };
   let initialAccountApplied = false;
+
+  let editingTxId = null;
+  let editingRecId = null;
+  let editingAccId = null;
+  let editingCatIndex = null;
 
   let auth = null;
   let authModule = null;
@@ -197,7 +202,7 @@
               toggleAuthenticatedUI(true);
               useCloud = true;
               if (statusEl) {
-                statusEl.textContent = "☁️ Synchro active (" + userProfile.familyId + ")";
+                statusEl.textContent = " Synchro active (" + userProfile.familyId + ")";
                 statusEl.className = "text-xs text-emerald-400";
               }
               listenCloud();
@@ -244,7 +249,7 @@
     const statusEl = document.getElementById("syncStatus");
     if (err && err.code === "permission-denied") {
       if (statusEl) {
-        statusEl.textContent = "🔒 Accès refusé (e-mail non autorisé)";
+        statusEl.textContent = " Accès refusé (e-mail non autorisé)";
         statusEl.className = "text-xs text-rose-400";
       }
       setAuthError("Votre compte Google (" + (currentUser ? currentUser.email : "") + ") n'est pas autorisé dans les règles Firestore.");
@@ -261,7 +266,7 @@
     const famId = userProfile.familyId || "foyer-c1ef4-prive";
     const statusEl = document.getElementById("syncStatus");
     if (statusEl) {
-      statusEl.textContent = "☁️ Synchro active (" + famId + ")";
+      statusEl.textContent = " Synchro active (" + famId + ")";
       statusEl.className = "text-xs text-emerald-400";
     }
 
@@ -323,6 +328,109 @@
     fsModule.deleteDoc(txDoc).catch(handleFirestoreError);
   }
 
+  function resetTxModalState() {
+    editingTxId = null;
+    const titleEl = document.getElementById("txModalTitle");
+    const submitEl = document.getElementById("txSubmitBtn");
+    if (titleEl) titleEl.textContent = "Nouvelle opération";
+    if (submitEl) submitEl.textContent = "Enregistrer";
+  }
+
+  function resetRecFormState() {
+    editingRecId = null;
+    const titleEl = document.getElementById("recurringFormTitle");
+    const submitEl = document.getElementById("recurringSubmitBtn");
+    const cancelEl = document.getElementById("cancelRecEditBtn");
+    if (titleEl) titleEl.textContent = "Nouveau modèle mensuel";
+    if (submitEl) submitEl.textContent = "+ Enregistrer ce modèle récurrent";
+    if (cancelEl) cancelEl.classList.add("hidden");
+  }
+
+  function resetAccFormState() {
+    editingAccId = null;
+    const titleEl = document.getElementById("accountFormTitle");
+    const submitEl = document.getElementById("accountSubmitBtn");
+    const cancelEl = document.getElementById("cancelAccEditBtn");
+    if (titleEl) titleEl.textContent = "🏦 Mes Comptes Bancaires";
+    if (submitEl) submitEl.textContent = "+";
+    if (cancelEl) cancelEl.classList.add("hidden");
+  }
+
+  function resetCatFormState() {
+    editingCatIndex = null;
+    const titleEl = document.getElementById("categoryFormTitle");
+    const submitEl = document.getElementById("categorySubmitBtn");
+    const cancelEl = document.getElementById("cancelCatEditBtn");
+    if (titleEl) titleEl.textContent = "🏷️ Mes Catégories";
+    if (submitEl) submitEl.textContent = "+";
+    if (cancelEl) cancelEl.classList.add("hidden");
+  }
+
+  function startEditTransaction(id) {
+    const tx = transactions.find(function (t) { return String(t.id) === String(id); });
+    if (!tx) return;
+    editingTxId = String(tx.id);
+
+    const radio = document.querySelector('input[name="type"][value="' + (tx.type === "income" ? "income" : "expense") + '"]');
+    if (radio) radio.checked = true;
+
+    document.getElementById("amount").value = parseFloat(tx.amount) || 0;
+    document.getElementById("date").value = tx.date || "";
+    document.getElementById("title").value = tx.title || "";
+    document.getElementById("txAccount").value = tx.accountId || accounts[0].id;
+    document.getElementById("paymentMethod").value = tx.paymentMethod || "CB";
+    document.getElementById("category").value = tx.category || categories[0];
+    document.getElementById("cleared").value = String(Boolean(tx.cleared));
+
+    document.getElementById("txModalTitle").textContent = "Modifier l'opération";
+    document.getElementById("txSubmitBtn").textContent = "Mettre à jour";
+    document.getElementById("addModal").classList.remove("hidden");
+  }
+
+  function startEditRecurring(id) {
+    const tpl = recurringTemplates.find(function (r) { return String(r.id) === String(id); });
+    if (!tpl) return;
+    editingRecId = String(tpl.id);
+
+    document.getElementById("recType").value = tpl.type || "expense";
+    document.getElementById("recAmount").value = parseFloat(tpl.amount) || 0;
+    document.getElementById("recTitle").value = tpl.title || "";
+    document.getElementById("recDay").value = parseInt(tpl.day, 10) || 1;
+    document.getElementById("recAccount").value = tpl.accountId || accounts[0].id;
+    document.getElementById("recCategory").value = tpl.category || categories[0];
+    document.getElementById("recMethod").value = tpl.paymentMethod || "Prélèvement";
+
+    document.getElementById("recurringFormTitle").textContent = "Modifier le modèle récurrent";
+    document.getElementById("recurringSubmitBtn").textContent = "✓ Enregistrer les modifications";
+    document.getElementById("cancelRecEditBtn").classList.remove("hidden");
+    document.getElementById("recurringFormBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function startEditAccount(id) {
+    const acc = accounts.find(function (a) { return String(a.id) === String(id); });
+    if (!acc) return;
+    editingAccId = String(acc.id);
+
+    document.getElementById("newAccountName").value = acc.name || "";
+    document.getElementById("newAccountInitial").value = parseFloat(acc.initialBalance) || 0;
+
+    document.getElementById("accountFormTitle").textContent = "🏦 Modifier le compte";
+    document.getElementById("accountSubmitBtn").textContent = "OK";
+    document.getElementById("cancelAccEditBtn").classList.remove("hidden");
+    document.getElementById("newAccountName").focus();
+  }
+
+  function startEditCategory(idx) {
+    if (isNaN(idx) || idx < 0 || idx >= categories.length) return;
+    editingCatIndex = idx;
+
+    document.getElementById("newCategoryName").value = categories[idx] || "";
+    document.getElementById("categoryFormTitle").textContent = "🏷️ Modifier la catégorie";
+    document.getElementById("categorySubmitBtn").textContent = "OK";
+    document.getElementById("cancelCatEditBtn").classList.remove("hidden");
+    document.getElementById("newCategoryName").focus();
+  }
+
   function switchTab(tabName) {
     document.querySelectorAll(".tab-view").forEach(function (el) {
       el.classList.add("hidden");
@@ -365,7 +473,7 @@
       if (f) f.classList.toggle("hidden", readOnly);
     });
 
-    document.querySelectorAll(".toggle-clear-btn, .del-tx-btn, .del-rec-btn, .del-acc-btn, .del-cat-btn").forEach(function (el) {
+    document.querySelectorAll(".toggle-clear-btn, .edit-tx-btn, .del-tx-btn, .edit-rec-btn, .del-rec-btn, .edit-acc-btn, .del-acc-btn, .edit-cat-btn, .del-cat-btn").forEach(function (el) {
       el.classList.toggle("hidden", readOnly);
     });
   }
@@ -376,7 +484,7 @@
     const filterEl = document.getElementById("accountFilter");
     if (filterEl) {
       filterEl.innerHTML =
-        '<option value="ALL">🏦 Tous les comptes</option>' +
+        '<option value="ALL"> Tous les comptes</option>' +
         accounts.map(function (a) {
           return '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.name) + "</option>";
         }).join("");
@@ -390,7 +498,7 @@
     const defAccEl = document.getElementById("defaultAccountSelect");
     if (defAccEl) {
       defAccEl.innerHTML =
-        '<option value="ALL">🏦 Tous les comptes</option>' +
+        '<option value="ALL"> Tous les comptes</option>' +
         accounts.map(function (a) {
           return '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.name) + "</option>";
         }).join("");
@@ -453,17 +561,18 @@
 
   function getPaymentBadge(method) {
     const map = {
-      "CB": "💳 CB",
-      "Virement": "♻️ Virement",
-      "Prélèvement": "💸 Prélèv.",
-      "Retrait Espèces": "💶 Retrait",
-      "Chèque": "🎫 Chèque",
-      "Dépôt espèces": "💶 Dépôt epèces",
-      "Dépôt chèque": "🎫 Dépôt chèque"
+      "CB": " CB",
+      "Virement": " Virement",
+      "Prélèvement": " Prélèv.",
+      "Espèces": " Retrait",
+      "Retrait Espèces": " Retrait",
+      "Chèque": " Chèque",
+      "Dépôt espèces": " Dépôt espèces",
+      "Dépôt chèque": " Dépôt chèque"
     };
-    return map[method] || escapeHtml(method || "💳 CB");
+    return map[method] || escapeHtml(method || " CB");
   }
-  
+
   function renderTransactionsAndCharts() {
     const year = currentDate.getFullYear();
     const month = currentDate.getMonth();
@@ -496,7 +605,7 @@
         inc += amt;
       } else {
         exp += amt;
-        const k = tx.category || "📦 Autre";
+        const k = tx.category || " Autre";
         catTotals[k] = (catTotals[k] || 0) + amt;
       }
 
@@ -532,11 +641,12 @@
             "</p>" +
           "</div>" +
         "</div>" +
-        '<div class="flex items-center gap-2 shrink-0 ml-2">' +
+        '<div class="flex items-center gap-1.5 shrink-0 ml-2">' +
           '<span class="font-bold text-sm ' + (isIncome ? "text-emerald-600" : "text-purple-600") + '">' +
             (isIncome ? "+" : "-") + formatEuro(amt) +
           "</span>" +
-          '<button type="button" data-del-tx="' + escapeHtml(tx.id) + '" class="del-tx-btn text-slate-300 hover:text-rose-500 text-xs p-1">🗑️</button>' +
+          '<button type="button" data-edit-tx="' + escapeHtml(tx.id) + '" title="Modifier" class="edit-tx-btn text-slate-400 hover:text-sky-600 text-xs p-1">✏️</button>' +
+          '<button type="button" data-del-tx="' + escapeHtml(tx.id) + '" title="Supprimer" class="del-tx-btn text-slate-300 hover:text-rose-500 text-xs p-1">🗑️</button>' +
         "</div>";
 
       listEl.appendChild(row);
@@ -622,11 +732,12 @@
             '<p class="text-xs font-bold text-slate-800">Le ' + escapeHtml(tpl.day) + " du mois • " + escapeHtml(tpl.title) + "</p>" +
             '<p class="text-[11px] text-slate-400">' + escapeHtml(acc ? acc.name : "Compte") + " • " + escapeHtml(tpl.paymentMethod) + " • " + escapeHtml(tpl.category) + "</p>" +
           "</div>" +
-          '<div class="flex items-center gap-2">' +
+          '<div class="flex items-center gap-1.5">' +
             '<span class="text-xs font-bold ' + (tpl.type === "income" ? "text-emerald-600" : "text-rose-600") + '">' +
               (tpl.type === "income" ? "+" : "-") + formatEuro(tpl.amount) +
             "</span>" +
-            '<button type="button" data-del-rec="' + escapeHtml(tpl.id) + '" class="del-rec-btn text-slate-300 hover:text-rose-500 text-xs">🗑️</button>' +
+            '<button type="button" data-edit-rec="' + escapeHtml(tpl.id) + '" title="Modifier" class="edit-rec-btn text-slate-400 hover:text-sky-600 text-xs p-1">✏️</button>' +
+            '<button type="button" data-del-rec="' + escapeHtml(tpl.id) + '" title="Supprimer" class="del-rec-btn text-slate-300 hover:text-rose-500 text-xs p-1">🗑️</button>' +
           "</div>" +
         "</div>"
       );
@@ -645,7 +756,10 @@
               '<span class="font-bold text-slate-800">' + escapeHtml(a.name) + "</span>" +
               '<span class="text-slate-400 ml-2">(Init: ' + formatEuro(a.initialBalance || 0) + ")</span>" +
             "</div>" +
-            '<button type="button" data-del-acc="' + escapeHtml(a.id) + '" class="del-acc-btn text-rose-500 font-bold px-1">✕</button>' +
+            '<div class="flex items-center gap-1">' +
+              '<button type="button" data-edit-acc="' + escapeHtml(a.id) + '" title="Modifier" class="edit-acc-btn text-slate-400 hover:text-sky-600 font-bold px-1">✏️</button>' +
+              '<button type="button" data-del-acc="' + escapeHtml(a.id) + '" title="Supprimer" class="del-acc-btn text-rose-500 font-bold px-1">✕</button>' +
+            "</div>" +
           "</div>"
         );
       }).join("");
@@ -654,9 +768,10 @@
     if (catEl) {
       catEl.innerHTML = categories.map(function (cat, idx) {
         return (
-          '<span class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg text-xs">' +
+          '<span class="inline-flex items-center gap-1 bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg text-xs">' +
             escapeHtml(cat) +
-            '<button type="button" data-del-cat="' + idx + '" class="del-cat-btn text-slate-400 hover:text-rose-600 font-bold">×</button>' +
+            '<button type="button" data-edit-cat="' + idx + '" title="Modifier" class="edit-cat-btn text-slate-400 hover:text-sky-600 font-bold px-0.5">✏️</button>' +
+            '<button type="button" data-del-cat="' + idx + '" title="Supprimer" class="del-cat-btn text-slate-400 hover:text-rose-600 font-bold px-0.5">×</button>' +
           "</span>"
         );
       }).join("");
@@ -691,11 +806,31 @@
 
     document.getElementById("openModalBtn").addEventListener("click", function () {
       if (readOnly) return;
+      resetTxModalState();
+      document.getElementById("txForm").reset();
+      document.getElementById("date").valueAsDate = new Date();
+      populateSelects();
       document.getElementById("addModal").classList.remove("hidden");
     });
 
     document.getElementById("closeModalBtn").addEventListener("click", function () {
+      resetTxModalState();
       document.getElementById("addModal").classList.add("hidden");
+    });
+
+    document.getElementById("cancelRecEditBtn").addEventListener("click", function () {
+      resetRecFormState();
+      document.getElementById("recurringForm").reset();
+    });
+
+    document.getElementById("cancelAccEditBtn").addEventListener("click", function () {
+      resetAccFormState();
+      document.getElementById("accountForm").reset();
+    });
+
+    document.getElementById("cancelCatEditBtn").addEventListener("click", function () {
+      resetCatFormState();
+      document.getElementById("categoryForm").reset();
     });
 
     document.getElementById("prevMonthBtn").addEventListener("click", function () {
@@ -724,21 +859,48 @@
       e.preventDefault();
       if (readOnly) return;
       const checked = document.querySelector('input[name="type"]:checked');
-      const tx = {
-        id: String(Date.now()),
-        type: checked ? checked.value : "expense",
-        amount: parseFloat(document.getElementById("amount").value) || 0,
-        date: document.getElementById("date").value,
-        title: document.getElementById("title").value.trim(),
-        accountId: document.getElementById("txAccount").value || accounts[0].id,
-        paymentMethod: document.getElementById("paymentMethod").value,
-        category: document.getElementById("category").value || categories[0],
-        cleared: document.getElementById("cleared").value === "true",
-        author: userProfile.userName
-      };
-      transactions.unshift(tx);
+      const txType = checked ? checked.value : "expense";
+      const txAmount = parseFloat(document.getElementById("amount").value) || 0;
+      const txDate = document.getElementById("date").value;
+      const txTitle = document.getElementById("title").value.trim();
+      const txAccountId = document.getElementById("txAccount").value || accounts[0].id;
+      const txMethod = document.getElementById("paymentMethod").value;
+      const txCategory = document.getElementById("category").value || categories[0];
+      const txCleared = document.getElementById("cleared").value === "true";
+
+      let txRecord = null;
+      if (editingTxId) {
+        const existing = transactions.find(function (t) { return String(t.id) === String(editingTxId); });
+        if (existing) {
+          existing.type = txType;
+          existing.amount = txAmount;
+          existing.date = txDate;
+          existing.title = txTitle;
+          existing.accountId = txAccountId;
+          existing.paymentMethod = txMethod;
+          existing.category = txCategory;
+          existing.cleared = txCleared;
+          txRecord = existing;
+        }
+      } else {
+        txRecord = {
+          id: String(Date.now()),
+          type: txType,
+          amount: txAmount,
+          date: txDate,
+          title: txTitle,
+          accountId: txAccountId,
+          paymentMethod: txMethod,
+          category: txCategory,
+          cleared: txCleared,
+          author: userProfile.userName
+        };
+        transactions.unshift(txRecord);
+      }
+
       saveLocalData();
-      syncTxToCloud(tx);
+      if (txRecord) syncTxToCloud(txRecord);
+      resetTxModalState();
       renderAll();
       e.target.reset();
       document.getElementById("date").valueAsDate = new Date();
@@ -748,8 +910,7 @@
     document.getElementById("recurringForm").addEventListener("submit", function (e) {
       e.preventDefault();
       if (readOnly) return;
-      const tpl = {
-        id: "rec_" + Date.now(),
+      const recData = {
         type: document.getElementById("recType").value,
         amount: parseFloat(document.getElementById("recAmount").value) || 0,
         title: document.getElementById("recTitle").value.trim(),
@@ -758,9 +919,19 @@
         category: document.getElementById("recCategory").value || categories[0],
         paymentMethod: document.getElementById("recMethod").value
       };
-      recurringTemplates.push(tpl);
+
+      if (editingRecId) {
+        const existing = recurringTemplates.find(function (r) { return String(r.id) === String(editingRecId); });
+        if (existing) {
+          Object.assign(existing, recData);
+        }
+      } else {
+        recurringTemplates.push(Object.assign({ id: "rec_" + Date.now() }, recData));
+      }
+
       saveLocalData();
       syncMetadataToCloud();
+      resetRecFormState();
       renderAll();
       e.target.reset();
     });
@@ -808,9 +979,20 @@
       const name = document.getElementById("newAccountName").value.trim();
       const init = parseFloat(document.getElementById("newAccountInitial").value) || 0;
       if (!name) return;
-      accounts.push({ id: "acc_" + Date.now(), name: name, initialBalance: init });
+
+      if (editingAccId) {
+        const existing = accounts.find(function (a) { return String(a.id) === String(editingAccId); });
+        if (existing) {
+          existing.name = name;
+          existing.initialBalance = init;
+        }
+      } else {
+        accounts.push({ id: "acc_" + Date.now(), name: name, initialBalance: init });
+      }
+
       saveLocalData();
       syncMetadataToCloud();
+      resetAccFormState();
       renderAll();
       e.target.reset();
     });
@@ -819,10 +1001,35 @@
       e.preventDefault();
       if (readOnly) return;
       const name = document.getElementById("newCategoryName").value.trim();
-      if (!name || categories.indexOf(name) !== -1) return;
-      categories.push(name);
+      if (!name) return;
+
+      if (editingCatIndex !== null && editingCatIndex >= 0 && editingCatIndex < categories.length) {
+        const oldName = categories[editingCatIndex];
+        const duplicate = categories.some(function (c, i) { return i !== editingCatIndex && c === name; });
+        if (duplicate) return;
+        categories[editingCatIndex] = name;
+
+        if (oldName !== name) {
+          transactions.forEach(function (tx) {
+            if (tx.category === oldName) {
+              tx.category = name;
+              syncTxToCloud(tx);
+            }
+          });
+          recurringTemplates.forEach(function (tpl) {
+            if (tpl.category === oldName) {
+              tpl.category = name;
+            }
+          });
+        }
+      } else {
+        if (categories.indexOf(name) !== -1) return;
+        categories.push(name);
+      }
+
       saveLocalData();
       syncMetadataToCloud();
+      resetCatFormState();
       renderAll();
       e.target.reset();
     });
@@ -873,9 +1080,16 @@
         return;
       }
 
+      const editTxBtn = e.target.closest(".edit-tx-btn");
+      if (editTxBtn) {
+        startEditTransaction(editTxBtn.getAttribute("data-edit-tx"));
+        return;
+      }
+
       const delTxBtn = e.target.closest(".del-tx-btn");
       if (delTxBtn) {
         const id = delTxBtn.getAttribute("data-del-tx");
+        if (editingTxId === String(id)) resetTxModalState();
         transactions = transactions.filter(function (t) { return String(t.id) !== String(id); });
         saveLocalData();
         removeTxFromCloud(id);
@@ -883,9 +1097,16 @@
         return;
       }
 
+      const editRecBtn = e.target.closest(".edit-rec-btn");
+      if (editRecBtn) {
+        startEditRecurring(editRecBtn.getAttribute("data-edit-rec"));
+        return;
+      }
+
       const delRecBtn = e.target.closest(".del-rec-btn");
       if (delRecBtn) {
         const id = delRecBtn.getAttribute("data-del-rec");
+        if (editingRecId === String(id)) resetRecFormState();
         recurringTemplates = recurringTemplates.filter(function (r) { return String(r.id) !== String(id); });
         saveLocalData();
         syncMetadataToCloud();
@@ -893,10 +1114,17 @@
         return;
       }
 
+      const editAccBtn = e.target.closest(".edit-acc-btn");
+      if (editAccBtn) {
+        startEditAccount(editAccBtn.getAttribute("data-edit-acc"));
+        return;
+      }
+
       const delAccBtn = e.target.closest(".del-acc-btn");
       if (delAccBtn) {
         if (accounts.length <= 1) return;
         const id = delAccBtn.getAttribute("data-del-acc");
+        if (editingAccId === String(id)) resetAccFormState();
         accounts = accounts.filter(function (a) { return String(a.id) !== String(id); });
         if (selectedAccountId === id) selectedAccountId = findCompteCourantId();
         if (userProfile.defaultAccountId === id) userProfile.defaultAccountId = findCompteCourantId();
@@ -906,11 +1134,18 @@
         return;
       }
 
+      const editCatBtn = e.target.closest(".edit-cat-btn");
+      if (editCatBtn) {
+        startEditCategory(parseInt(editCatBtn.getAttribute("data-edit-cat"), 10));
+        return;
+      }
+
       const delCatBtn = e.target.closest(".del-cat-btn");
       if (delCatBtn) {
         if (categories.length <= 1) return;
         const idx = parseInt(delCatBtn.getAttribute("data-del-cat"), 10);
         if (!isNaN(idx)) {
+          if (editingCatIndex === idx) resetCatFormState();
           categories.splice(idx, 1);
           saveLocalData();
           syncMetadataToCloud();
