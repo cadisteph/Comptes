@@ -533,7 +533,7 @@
           "</div>" +
         "</div>" +
         '<div class="flex items-center gap-2 shrink-0 ml-2">' +
-          '<span class="font-bold text-sm ' + (isIncome ? "text-emerald-600" : "text-rose-600") + '">' +
+          '<span class="font-bold text-sm ' + (isIncome ? "text-emerald-600" : "text-purple-600") + '">' +
             (isIncome ? "+" : "-") + formatEuro(amt) +
           "</span>" +
           '<button type="button" data-del-tx="' + escapeHtml(tx.id) + '" class="del-tx-btn text-slate-300 hover:text-rose-500 text-xs p-1">🗑️</button>' +
