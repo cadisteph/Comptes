@@ -715,7 +715,7 @@
       .join("");
   }
 
-function renderRecurringList() {
+  function renderRecurringList() {
     const listEl = document.getElementById("recurringList");
     if (!listEl) return;
 
