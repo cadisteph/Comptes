@@ -32,6 +32,7 @@
   let accounts = DEFAULT_ACCOUNTS.slice();
   let categories = DEFAULT_CATEGORIES.slice();
   let selectedAccountId = "acc_courant";
+  let recurringAccountFilterId = "ALL";
   let currentDate = new Date();
   let chartInstance = null;
   let readOnly = false;
@@ -495,6 +496,20 @@
       filterEl.value = selectedAccountId;
     }
 
+    const recFilterEl = document.getElementById("recurringAccountFilter");
+    if (recFilterEl) {
+      recFilterEl.innerHTML =
+        '<option value="ALL">🏦 Tous les comptes</option>' +
+        accounts.map(function (a) {
+          return '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.name) + "</option>";
+        }).join("");
+      const recFilterExists = recurringAccountFilterId === "ALL" || accounts.some(function (a) { return a.id === recurringAccountFilterId; });
+      if (!recFilterExists) {
+        recurringAccountFilterId = "ALL";
+      }
+      recFilterEl.value = recurringAccountFilterId;
+    }
+
     const defAccEl = document.getElementById("defaultAccountSelect");
     if (defAccEl) {
       defAccEl.innerHTML =
@@ -719,12 +734,16 @@
     const listEl = document.getElementById("recurringList");
     if (!listEl) return;
 
-    if (!recurringTemplates.length) {
-      listEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl text-center">Aucun modèle enregistré.</p>';
+    const filteredTemplates = recurringTemplates.filter(function (tpl) {
+      return recurringAccountFilterId === "ALL" || String(tpl.accountId) === String(recurringAccountFilterId);
+    });
+
+    if (!filteredTemplates.length) {
+      listEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl text-center">Aucun modèle enregistré pour ce filtre.</p>';
       return;
     }
 
-    const sortedTemplates = recurringTemplates.slice().sort(function (a, b) {
+    const sortedTemplates = filteredTemplates.slice().sort(function (a, b) {
       const dayA = parseInt(a.day, 10) || 99;
       const dayB = parseInt(b.day, 10) || 99;
       if (dayA !== dayB) return dayA - dayB;
@@ -853,6 +872,11 @@
     document.getElementById("accountFilter").addEventListener("change", function (e) {
       selectedAccountId = e.target.value;
       renderAll();
+    });
+
+    document.getElementById("recurringAccountFilter").addEventListener("change", function (e) {
+      recurringAccountFilterId = e.target.value;
+      renderRecurringList();
     });
 
     document.getElementById("defaultAccountSelect").addEventListener("change", function (e) {
@@ -1134,6 +1158,7 @@
         if (editingAccId === String(id)) resetAccFormState();
         accounts = accounts.filter(function (a) { return String(a.id) !== String(id); });
         if (selectedAccountId === id) selectedAccountId = findCompteCourantId();
+        if (recurringAccountFilterId === id) recurringAccountFilterId = "ALL";
         if (userProfile.defaultAccountId === id) userProfile.defaultAccountId = findCompteCourantId();
         saveLocalData();
         syncMetadataToCloud();
