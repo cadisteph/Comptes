@@ -143,7 +143,7 @@
       </div>
 
       <div id="recurringFormBox" class="bg-white p-4 rounded-2xl shadow-xs">
-        <h3 class="font-bold text-sm text-slate-700 mb-3">Nouveau modèle mensuel</h3>
+        <h3 id="recurringFormTitle" class="font-bold text-sm text-slate-700 mb-3">Nouveau modèle mensuel</h3>
         <form id="recurringForm" class="space-y-2.5">
           <div class="grid grid-cols-2 gap-2">
             <select id="recType" class="p-2 bg-slate-50 border rounded-xl text-xs font-semibold">
@@ -160,15 +160,20 @@
             <select id="recAccount" class="p-2 bg-slate-50 border rounded-xl text-xs"></select>
             <select id="recCategory" class="p-2 bg-slate-50 border rounded-xl text-xs"></select>
             <select id="recMethod" class="p-2 bg-slate-50 border rounded-xl text-xs">
-              <option value="Prélèvement">Prélèvement</option>
-              <option value="Virement">Virement</option>
-              <option value="CB">CB</option>
-              <option value="Chèque">Chèque</option>
-              <option value="Espèces">Espèces</option>
+              <option value="Prélèvement">💸 Prélèvement</option>
+              <option value="Virement">♻️ Virement</option>
+              <option value="CB">💳 CB</option>
+              <option value="Chèque">🎫 Chèque</option>
+              <option value="Espèces">💶 Retrait</option>
+              <option value="Dépôt espèces">💶 Dépôt espèces</option>
+              <option value="Dépôt chèque">🎫 Dépôt chèque</option>
             </select>
           </div>
-          <button type="submit" class="w-full py-2.5 bg-slate-800 text-white text-xs font-bold rounded-xl">
+          <button type="submit" id="recurringSubmitBtn" class="w-full py-2.5 bg-slate-800 text-white text-xs font-bold rounded-xl">
             + Enregistrer ce modèle récurrent
+          </button>
+          <button type="button" id="cancelRecEditBtn" class="hidden w-full py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded-xl">
+            Annuler la modification
           </button>
         </form>
       </div>
@@ -192,20 +197,22 @@
       </div>
 
       <div class="bg-white p-4 rounded-2xl shadow-xs">
-        <h3 class="font-bold text-sm text-slate-700 mb-3">🏦 Mes Comptes Bancaires</h3>
-        <form id="accountForm" class="flex gap-2 mb-3">
-          <input type="text" id="newAccountName" required placeholder="Nom (ex: Livret A, Joint)" class="flex-1 p-2 bg-slate-50 border rounded-xl text-xs" />
+        <h3 id="accountFormTitle" class="font-bold text-sm text-slate-700 mb-3">🏦 Mes Comptes Bancaires</h3>
+        <form id="accountForm" class="flex flex-wrap gap-2 mb-3">
+          <input type="text" id="newAccountName" required placeholder="Nom (ex: Livret A, Joint)" class="flex-1 min-w-[140px] p-2 bg-slate-50 border rounded-xl text-xs" />
           <input type="number" step="0.01" id="newAccountInitial" placeholder="Solde init." class="w-24 p-2 bg-slate-50 border rounded-xl text-xs" />
-          <button type="submit" class="bg-slate-900 text-white text-xs font-bold px-3 rounded-xl">+</button>
+          <button type="submit" id="accountSubmitBtn" class="bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-xl">+</button>
+          <button type="button" id="cancelAccEditBtn" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold px-2.5 py-2 rounded-xl">Annuler</button>
         </form>
         <div id="accountsManageList" class="space-y-1.5"></div>
       </div>
 
       <div class="bg-white p-4 rounded-2xl shadow-xs">
-        <h3 class="font-bold text-sm text-slate-700 mb-3">🏷️ Mes Catégories</h3>
-        <form id="categoryForm" class="flex gap-2 mb-3">
-          <input type="text" id="newCategoryName" required placeholder="Ex: 🐾 Animaux, 🛠️ Bricolage" class="flex-1 p-2 bg-slate-50 border rounded-xl text-xs" />
-          <button type="submit" class="bg-slate-900 text-white text-xs font-bold px-3 rounded-xl">+</button>
+        <h3 id="categoryFormTitle" class="font-bold text-sm text-slate-700 mb-3">🏷️ Mes Catégories</h3>
+        <form id="categoryForm" class="flex flex-wrap gap-2 mb-3">
+          <input type="text" id="newCategoryName" required placeholder="Ex: 🐾 Animaux, 🛠️ Bricolage" class="flex-1 min-w-[160px] p-2 bg-slate-50 border rounded-xl text-xs" />
+          <button type="submit" id="categorySubmitBtn" class="bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-xl">+</button>
+          <button type="button" id="cancelCatEditBtn" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold px-2.5 py-2 rounded-xl">Annuler</button>
         </form>
         <div id="categoriesManageList" class="flex flex-wrap gap-1.5"></div>
       </div>
@@ -264,7 +271,7 @@
     <div id="addModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
       <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
         <div class="flex justify-between items-center mb-4">
-          <h3 class="font-bold text-lg">Nouvelle opération</h3>
+          <h3 id="txModalTitle" class="font-bold text-lg">Nouvelle opération</h3>
           <button type="button" id="closeModalBtn" class="text-slate-400 text-xl font-bold">✕</button>
         </div>
 
@@ -309,8 +316,8 @@
                 <option value="Prélèvement">💸 Prélèvement</option>
                 <option value="Espèces">💶 Retrait</option>
                 <option value="Chèque">🎫 Chèque</option>
-                <option value="Dépôt espèces">💶 Dépôt epèces</option>
-                <option value="Dépôt chèque">🎫 Dépôt chèque</option>                
+                <option value="Dépôt espèces">💶 Dépôt espèces</option>
+                <option value="Dépôt chèque">🎫 Dépôt chèque</option>
               </select>
             </div>
           </div>
@@ -329,7 +336,7 @@
             </div>
           </div>
 
-          <button type="submit" class="w-full py-3.5 bg-slate-900 text-white font-bold rounded-xl mt-2">
+          <button type="submit" id="txSubmitBtn" class="w-full py-3.5 bg-slate-900 text-white font-bold rounded-xl mt-2">
             Enregistrer
           </button>
         </form>
