@@ -41,6 +41,10 @@
     familyId: "foyer-c1ef4-prive",
     defaultAccountId: "acc_courant"
   };
+  let lastActivity = {
+    at: null,
+    author: ""
+  };
   let initialAccountApplied = false;
 
   let editingTxId = null;
@@ -73,6 +77,20 @@
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     }) + " €";
+  }
+
+  function formatActivityDate(isoStr) {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    }) + " à " + d.toLocaleTimeString("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
   }
 
   function findCompteCourantId() {
@@ -108,6 +126,11 @@
       const p = JSON.parse(localStorage.getItem("budget_profile"));
       if (p) userProfile = Object.assign({}, userProfile, p);
 
+      const la = JSON.parse(localStorage.getItem("budget_last_activity"));
+      if (la && typeof la === "object") {
+        lastActivity = Object.assign({ at: null, author: "" }, la);
+      }
+
       const ro = localStorage.getItem("budget_readonly");
       if (ro !== null) readOnly = ro === "true";
 
@@ -129,6 +152,7 @@
 
   function saveLocalData() {
     localStorage.setItem("budget_profile", JSON.stringify(userProfile));
+    localStorage.setItem("budget_last_activity", JSON.stringify(lastActivity));
     localStorage.setItem("budget_readonly", String(readOnly));
     localStorage.setItem("budget_transactions", JSON.stringify(transactions));
     localStorage.setItem("budget_accounts", JSON.stringify(accounts));
@@ -293,6 +317,13 @@
           if (Array.isArray(data.accounts) && data.accounts.length) accounts = data.accounts;
           if (Array.isArray(data.categories) && data.categories.length) categories = data.categories;
           if (Array.isArray(data.recurringTemplates)) recurringTemplates = data.recurringTemplates;
+          if (data.lastActivity && typeof data.lastActivity === "object") {
+            const cloudAt = data.lastActivity.at || null;
+            const localAt = lastActivity && lastActivity.at ? lastActivity.at : null;
+            if (cloudAt && (!localAt || new Date(cloudAt) >= new Date(localAt))) {
+              lastActivity = Object.assign({ at: null, author: "" }, data.lastActivity);
+            }
+          }
           applyDefaultAccountSelection(false);
           saveLocalData();
           renderAll();
@@ -311,7 +342,8 @@
     fsModule.setDoc(metaDoc, {
       accounts: accounts,
       categories: categories,
-      recurringTemplates: recurringTemplates
+      recurringTemplates: recurringTemplates,
+      lastActivity: lastActivity
     }, { merge: true }).catch(handleFirestoreError);
   }
 
@@ -566,6 +598,23 @@
 
     document.getElementById("realBalance").textContent = formatEuro(real);
     document.getElementById("forecastBalance").textContent = formatEuro(forecast);
+    updateLastTxInfo();
+  }
+
+  function updateLastTxInfo() {
+    const infoEl = document.getElementById("lastTxInfo");
+    if (!infoEl) return;
+
+    if (!lastActivity || !lastActivity.at) {
+      infoEl.textContent = "Dernière validation : aucune";
+      return;
+    }
+
+    const formatted = formatActivityDate(lastActivity.at);
+    const byPart = lastActivity.author ? " (" + lastActivity.author + ")" : "";
+    infoEl.textContent = formatted
+      ? "Dernière validation : " + formatted + byPart
+      : "Dernière validation : aucune";
   }
 
   function renderMonthLabel() {
@@ -929,8 +978,13 @@
         transactions.unshift(txRecord);
       }
 
+      lastActivity = {
+        at: new Date().toISOString(),
+        author: userProfile.userName || "Moi"
+      };
       saveLocalData();
       if (txRecord) syncTxToCloud(txRecord);
+      syncMetadataToCloud();
       resetTxModalState();
       renderAll();
       e.target.reset();
@@ -997,7 +1051,16 @@
         count++;
       });
 
+      if (count > 0) {
+        lastActivity = {
+          at: new Date().toISOString(),
+          author: userProfile.userName || "Moi"
+        };
+      }
       saveLocalData();
+      if (count > 0) {
+        syncMetadataToCloud();
+      }
       currentDate = new Date(year, month - 1, 1);
       renderAll();
       switchTab("operations");
@@ -1085,7 +1148,7 @@
 
     document.getElementById("exportBtn").addEventListener("click", function () {
       const blob = new Blob(
-        [JSON.stringify({ accounts: accounts, categories: categories, recurringTemplates: recurringTemplates, transactions: transactions }, null, 2)],
+        [JSON.stringify({ accounts: accounts, categories: categories, recurringTemplates: recurringTemplates, transactions: transactions, lastActivity: lastActivity }, null, 2)],
         { type: "application/json" }
       );
       const url = URL.createObjectURL(blob);
@@ -1104,8 +1167,13 @@
         const tx = transactions.find(function (t) { return String(t.id) === String(id); });
         if (tx) {
           tx.cleared = !tx.cleared;
+          lastActivity = {
+            at: new Date().toISOString(),
+            author: userProfile.userName || "Moi"
+          };
           saveLocalData();
           syncTxToCloud(tx);
+          syncMetadataToCloud();
           renderAll();
         }
         return;
