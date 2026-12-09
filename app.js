@@ -37,7 +37,7 @@
   let chartInstance = null;
   let readOnly = false;
   let userProfile = {
-    userName: "Moi",
+    userName: "Steph",
     familyId: "foyer-c1ef4-prive",
     defaultAccountId: "acc_courant"
   };
@@ -980,7 +980,7 @@
 
       lastActivity = {
         at: new Date().toISOString(),
-        author: userProfile.userName || "Moi"
+        author: userProfile.userName || "Steph"
       };
       saveLocalData();
       if (txRecord) syncTxToCloud(txRecord);
@@ -1054,7 +1054,7 @@
       if (count > 0) {
         lastActivity = {
           at: new Date().toISOString(),
-          author: userProfile.userName || "Moi"
+          author: userProfile.userName || "Steph"
         };
       }
       saveLocalData();
@@ -1129,7 +1129,7 @@
     });
 
     document.getElementById("userNameInput").addEventListener("change", function (e) {
-      userProfile.userName = e.target.value.trim() || "Moi";
+      userProfile.userName = e.target.value.trim() || "Steph";
       saveLocalData();
     });
 
@@ -1169,7 +1169,7 @@
           tx.cleared = !tx.cleared;
           lastActivity = {
             at: new Date().toISOString(),
-            author: userProfile.userName || "Moi"
+            author: userProfile.userName || "Steph"
           };
           saveLocalData();
           syncTxToCloud(tx);
