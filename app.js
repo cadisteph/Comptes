@@ -583,7 +583,7 @@
   }
 
   
-  function updateBalances() {
+    function updateBalances() {
     let real = accounts
       .filter(function (a) { return selectedAccountId === "ALL" || a.id === selectedAccountId; })
       .reduce(function (sum, a) { return sum + (parseFloat(a.initialBalance) || 0); }, 0);
@@ -603,7 +603,7 @@
     realEl.textContent = formatEuro(real);
     forecastEl.textContent = formatEuro(forecast);
 
-    // Solde Banque : Jaune LCL (#FFD100) si positif/nul, Rouge clair si négatif
+    // Solde Banque : Jaune LCL (#FFD100) si >= 0, Rouge clair si < 0
     if (real < 0) {
       realEl.classList.remove("text-[#FFD100]");
       realEl.classList.add("text-red-400");
@@ -612,17 +612,18 @@
       realEl.classList.add("text-[#FFD100]");
     }
 
-    // Solde Prévisionnel : Bleu LCL (#1D2B64) si positif/nul, Rouge foncé si négatif
+    // Solde Prévisionnel : Bleu rgba(10,0,242,1) si >= 0, Rouge foncé si < 0
     if (forecast < 0) {
-      forecastEl.classList.remove("text-[#1D2B64]");
-      forecastEl.classList.add("text-red-600");
+      forecastEl.classList.remove("text-[rgba(10,0,242,1)]");
+      forecastEl.classList.add("text-red-700");
     } else {
-      forecastEl.classList.remove("text-red-600");
-      forecastEl.classList.add("text-[#1D2B64]");
+      forecastEl.classList.remove("text-red-700");
+      forecastEl.classList.add("text-[rgba(10,0,242,1)]");
     }
 
     updateLastTxInfo();
   }
+
 
 
   function updateLastTxInfo() {
