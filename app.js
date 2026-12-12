@@ -1097,10 +1097,14 @@
 
     const searchInput = document.getElementById("txSearchInput");
     if (searchInput) {
-      searchInput.addEventListener("input", function (e) {
+      const handleSearchChange = function (e) {
         searchQuery = e.target.value || "";
         renderTransactionsAndCharts();
-      });
+      };
+      searchInput.addEventListener("input", handleSearchChange);
+      searchInput.addEventListener("keyup", handleSearchChange);
+      searchInput.addEventListener("change", handleSearchChange);
+      searchInput.addEventListener("search", handleSearchChange);
     }
 
     const searchAllToggle = document.getElementById("searchAllMonthsToggle");
