@@ -47,6 +47,9 @@
   };
   let initialAccountApplied = false;
 
+  let searchQuery = "";
+  let searchAllMonths = true;
+
   let editingTxId = null;
   let editingRecId = null;
   let editingAccId = null;
@@ -360,6 +363,50 @@
     const famId = userProfile.familyId || "foyer-c1ef4-prive";
     const txDoc = fsModule.doc(db, "families", famId, "transactions", String(id));
     fsModule.deleteDoc(txDoc).catch(handleFirestoreError);
+  }
+
+  function matchesSearchQuery(tx, rawQuery) {
+    const q = String(rawQuery || "").trim().toLowerCase();
+    if (!q) return true;
+
+    const amt = Math.abs(parseFloat(tx.amount) || 0);
+    const signedAmt = (tx.type === "income" ? amt : -amt);
+
+    const dObj = new Date((tx.date || "") + "T00:00:00");
+    const dateFrFull = !isNaN(dObj.getTime())
+      ? dObj.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })
+      : "";
+    const dateFrShort = !isNaN(dObj.getTime())
+      ? dObj.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })
+      : "";
+
+    const rawMethod = String(tx.paymentMethod || "");
+    const badgeMethod = getPaymentBadge(rawMethod);
+
+    const haystacks = [
+      String(tx.title || ""),
+      String(tx.category || ""),
+      String(tx.author || ""),
+      String(tx.date || ""),
+      dateFrFull,
+      dateFrShort,
+      rawMethod,
+      badgeMethod,
+      amt.toFixed(2),
+      amt.toFixed(2).replace(".", ","),
+      String(amt),
+      signedAmt.toFixed(2),
+      signedAmt.toFixed(2).replace(".", ","),
+      formatEuro(amt)
+    ].map(function (s) { return s.toLowerCase(); });
+
+    const terms = q.split(/\s+/).filter(Boolean);
+    return terms.every(function (term) {
+      const normalizedTerm = term.replace(",", ".");
+      return haystacks.some(function (h) {
+        return h.indexOf(term) !== -1 || h.indexOf(normalizedTerm) !== -1;
+      });
+    });
   }
 
   function findKnownLabelMatch(rawLabel) {
@@ -792,29 +839,18 @@
     const year = currentDate.getFullYear();
     const month = currentDate.getMonth();
 
-    const filtered = transactions
-      .filter(function (tx) {
-        const d = new Date((tx.date || "") + "T00:00:00");
-        const okDate = !isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month;
-        const okAcc = selectedAccountId === "ALL" || tx.accountId === selectedAccountId;
-        return okDate && okAcc;
-      })
-      .sort(function (a, b) {
-        return new Date(b.date) - new Date(a.date);
-      });
-
-    const listEl = document.getElementById("transactionsList");
-    listEl.innerHTML = "";
+    const monthTransactions = transactions.filter(function (tx) {
+      const d = new Date((tx.date || "") + "T00:00:00");
+      const okDate = !isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month;
+      const okAcc = selectedAccountId === "ALL" || tx.accountId === selectedAccountId;
+      return okDate && okAcc;
+    });
 
     let inc = 0;
     let exp = 0;
     const catTotals = {};
 
-    if (filtered.length === 0) {
-      listEl.innerHTML = '<p class="text-center text-slate-400 text-xs py-8 bg-white rounded-2xl">Aucune opération sur cette période.</p>';
-    }
-
-    filtered.forEach(function (tx) {
+    monthTransactions.forEach(function (tx) {
       const amt = parseFloat(tx.amount) || 0;
       if (tx.type === "income") {
         inc += amt;
@@ -823,7 +859,47 @@
         const k = tx.category || "📦 Autre";
         catTotals[k] = (catTotals[k] || 0) + amt;
       }
+    });
 
+    const trimmedQuery = String(searchQuery || "").trim();
+    const hasSearch = trimmedQuery.length > 0;
+    const pool = (hasSearch && searchAllMonths)
+      ? transactions.filter(function (tx) {
+          return selectedAccountId === "ALL" || tx.accountId === selectedAccountId;
+        })
+      : monthTransactions;
+
+    const filtered = pool
+      .filter(function (tx) {
+        return matchesSearchQuery(tx, trimmedQuery);
+      })
+      .sort(function (a, b) {
+        return new Date(b.date) - new Date(a.date);
+      });
+
+    const clearBtn = document.getElementById("clearSearchBtn");
+    const countEl = document.getElementById("searchResultCount");
+    if (clearBtn) clearBtn.classList.toggle("hidden", !hasSearch);
+    if (countEl) {
+      if (hasSearch) {
+        countEl.textContent = filtered.length + " résultat" + (filtered.length > 1 ? "s" : "") +
+          (searchAllMonths ? " (tout l'historique)" : " (mois en cours)");
+      } else {
+        countEl.textContent = "";
+      }
+    }
+
+    const listEl = document.getElementById("transactionsList");
+    listEl.innerHTML = "";
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<p class="text-center text-slate-400 text-xs py-8 bg-white rounded-2xl">' +
+        (hasSearch ? "Aucune opération ne correspond à votre recherche." : "Aucune opération sur cette période.") +
+        "</p>";
+    }
+
+    filtered.forEach(function (tx) {
+      const amt = parseFloat(tx.amount) || 0;
       const isIncome = tx.type === "income";
       const dObj = new Date((tx.date || "") + "T00:00:00");
       const dateStr = !isNaN(dObj.getTime())
@@ -1018,6 +1094,35 @@
   function bindEvents() {
     document.getElementById("googleLoginBtn").addEventListener("click", signInWithGoogle);
     document.getElementById("logoutBtn").addEventListener("click", signOutGoogle);
+
+    const searchInput = document.getElementById("txSearchInput");
+    if (searchInput) {
+      searchInput.addEventListener("input", function (e) {
+        searchQuery = e.target.value || "";
+        renderTransactionsAndCharts();
+      });
+    }
+
+    const searchAllToggle = document.getElementById("searchAllMonthsToggle");
+    if (searchAllToggle) {
+      searchAllMonths = Boolean(searchAllToggle.checked);
+      searchAllToggle.addEventListener("change", function (e) {
+        searchAllMonths = Boolean(e.target.checked);
+        renderTransactionsAndCharts();
+      });
+    }
+
+    const clearSearchBtn = document.getElementById("clearSearchBtn");
+    if (clearSearchBtn) {
+      clearSearchBtn.addEventListener("click", function () {
+        searchQuery = "";
+        if (searchInput) {
+          searchInput.value = "";
+          searchInput.focus();
+        }
+        renderTransactionsAndCharts();
+      });
+    }
 
     document.querySelectorAll(".nav-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
