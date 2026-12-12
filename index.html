@@ -107,6 +107,36 @@
         </div>
       </div>
 
+
+<div class="mx-4 mt-3 bg-white p-2.5 rounded-2xl shadow-2xs space-y-2">
+        <div class="flex items-center gap-2">
+          <span class="text-sm text-slate-400">🔍</span>
+          <input
+            type="search"
+            id="txSearchInput"
+            placeholder="Rechercher : libellé, montant, date, moyen..."
+            class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-slate-400"
+          />
+          <button
+            type="button"
+            id="clearSearchBtn"
+            title="Effacer la recherche"
+            class="hidden text-xs font-bold text-slate-400 hover:text-slate-700 px-2 py-1"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="flex items-center justify-between px-1">
+          <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-500 cursor-pointer">
+            <input type="checkbox" id="searchAllMonthsToggle" checked class="w-3.5 h-3.5 accent-slate-900 rounded" />
+            <span>Chercher dans tout l'historique (sinon mois en cours)</span>
+          </label>
+          <span id="searchResultCount" class="text-[11px] font-semibold text-slate-400"></span>
+        </div>
+      </div>
+
+
+      
       <section class="mx-4 mt-4">
         <div class="flex justify-between items-center mb-2 px-1">
           <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mouvements</h3>
@@ -356,6 +386,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
