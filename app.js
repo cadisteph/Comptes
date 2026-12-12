@@ -61,6 +61,7 @@
   let unsubscribeTx = null;
   let unsubscribeMeta = null;
   let recurringTemplates = [];
+  let knownTitleSuggestions = [];
 
   function escapeHtml(str) {
     return String(str == null ? "" : str)
@@ -414,10 +415,7 @@
     }
   }
 
-  function updateTitleSuggestions() {
-    const listEl = document.getElementById("titleSuggestions");
-    if (!listEl) return;
-
+  function getKnownTitleSuggestions() {
     const seen = new Set();
     const suggestions = [];
 
@@ -443,9 +441,43 @@
       return a.localeCompare(b, "fr", { sensitivity: "base" });
     });
 
-    listEl.innerHTML = suggestions.map(function (s) {
-      return '<option value="' + escapeHtml(s) + '"></option>';
+    return suggestions;
+  }
+
+  function hideTitleDropdown() {
+    const dd = document.getElementById("titleDropdown");
+    if (dd) dd.classList.add("hidden");
+  }
+
+  function renderTitleDropdown(filterText) {
+    const dd = document.getElementById("titleDropdown");
+    if (!dd) return;
+
+    const query = String(filterText || "").trim().toLowerCase();
+    const matches = knownTitleSuggestions.filter(function (item) {
+      return !query || item.toLowerCase().indexOf(query) !== -1;
+    });
+
+    if (!matches.length) {
+      dd.innerHTML = "";
+      dd.classList.add("hidden");
+      return;
+    }
+
+    dd.innerHTML = matches.slice(0, 12).map(function (label) {
+      return (
+        '<button type="button" data-title-choice="' + escapeHtml(label) + '" ' +
+        'class="title-choice-btn w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">' +
+          escapeHtml(label) +
+        "</button>"
+      );
     }).join("");
+
+    dd.classList.remove("hidden");
+  }
+
+  function updateTitleSuggestions() {
+    knownTitleSuggestions = getKnownTitleSuggestions();
   }
 
   function hideTxFeedback() {
@@ -499,6 +531,7 @@
     if (!tx) return;
     editingTxId = String(tx.id);
     hideTxFeedback();
+    hideTitleDropdown();
 
     const radio = document.querySelector('input[name="type"][value="' + (tx.type === "income" ? "income" : "expense") + '"]');
     if (radio) radio.checked = true;
@@ -1002,6 +1035,7 @@
       if (readOnly) return;
       resetTxModalState();
       hideTxFeedback();
+      hideTitleDropdown();
       document.getElementById("txForm").reset();
       document.getElementById("date").valueAsDate = new Date();
       populateSelects();
@@ -1012,16 +1046,39 @@
     document.getElementById("closeModalBtn").addEventListener("click", function () {
       resetTxModalState();
       hideTxFeedback();
+      hideTitleDropdown();
       document.getElementById("addModal").classList.add("hidden");
     });
 
     const titleInput = document.getElementById("title");
+    const titleDropdown = document.getElementById("titleDropdown");
+
     if (titleInput) {
+      titleInput.addEventListener("focus", function (e) {
+        updateTitleSuggestions();
+        renderTitleDropdown(e.target.value);
+      });
       titleInput.addEventListener("input", function (e) {
+        updateTitleSuggestions();
+        renderTitleDropdown(e.target.value);
         applyKnownLabelDefaults(e.target.value);
       });
       titleInput.addEventListener("change", function (e) {
         applyKnownLabelDefaults(e.target.value);
+      });
+    }
+
+    if (titleDropdown) {
+      titleDropdown.addEventListener("click", function (e) {
+        const btn = e.target.closest(".title-choice-btn");
+        if (!btn) return;
+        const chosen = btn.getAttribute("data-title-choice") || "";
+        const inp = document.getElementById("title");
+        if (inp) {
+          inp.value = chosen;
+          applyKnownLabelDefaults(chosen);
+        }
+        hideTitleDropdown();
       });
     }
 
@@ -1070,6 +1127,7 @@
     document.getElementById("txForm").addEventListener("submit", function (e) {
       e.preventDefault();
       if (readOnly) return;
+      hideTitleDropdown();
       const wasEditing = Boolean(editingTxId);
       const checked = document.querySelector('input[name="type"]:checked');
       const txType = checked ? checked.value : "expense";
@@ -1310,6 +1368,10 @@
     });
 
     document.addEventListener("click", function (e) {
+      if (!e.target.closest("#title") && !e.target.closest("#titleDropdown")) {
+        hideTitleDropdown();
+      }
+
       if (readOnly) return;
 
       const toggleBtn = e.target.closest(".toggle-clear-btn");
