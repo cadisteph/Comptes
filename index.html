@@ -71,25 +71,21 @@
         </div>
       </div>
 
-      
-     <div class="grid grid-cols-2 gap-3">
-  <!-- Encadré 1 : Solde Banque (Style LCL + taille légèrement réduite) -->
-  <div class="bg-[#1D2B64] p-3.5 rounded-2xl border border-[#FFD100]/40 shadow-md">
-    <span class="text-xs text-[#FFD100]/90 font-medium block">Solde Banque (Opérations pointées)</span>
-    <span id="realBalance" class="text-base sm:text-lg font-bold text-[#FFD100]">0,00 €</span>
-  </div>
-  
-  <!-- Encadré 2 : Solde Prévisionnel (Fond rgba(194, 187, 0, 1) + Texte rgba(10, 0, 242, 1) + taille agrandie) -->
-  <div class="bg-[rgba(194,187,0,1)] p-3.5 rounded-2xl border border-[rgba(10,0,242,0.3)] shadow-md">
-    <span class="text-xs text-[rgba(10,0,242,1)] font-medium block">Solde Prévisionnel</span>
-    <span id="forecastBalance" class="text-xl sm:text-2xl font-bold text-[rgba(10,0,242,1)]">0,00 €</span>
-  </div>
-</div>
+      <div class="grid grid-cols-2 gap-3">
+        <!-- Encadré 1 : Solde Banque (Style LCL + taille légèrement réduite) -->
+        <div class="bg-[#1D2B64] p-3.5 rounded-2xl border border-[#FFD100]/40 shadow-md">
+          <span class="text-xs text-[#FFD100]/90 font-medium block">Solde Banque (Opérations pointées)</span>
+          <span id="realBalance" class="text-base sm:text-lg font-bold text-[#FFD100]">0,00 €</span>
+        </div>
 
+        <!-- Encadré 2 : Solde Prévisionnel -->
+        <div class="bg-[rgba(194,187,0,1)] p-3.5 rounded-2xl border border-[rgba(10,0,242,0.3)] shadow-md">
+          <span class="text-xs text-[rgba(10,0,242,1)] font-medium block">Solde Prévisionnel</span>
+          <span id="forecastBalance" class="text-xl sm:text-2xl font-bold text-[rgba(10,0,242,1)]">0,00 €</span>
+        </div>
+      </div>
 
-
-<p id="lastTxInfo" class="text-[11px] text-slate-400 mt-2.5 truncate">Dernière mise à jour : aucune</p>
-      
+      <p id="lastTxInfo" class="text-[11px] text-slate-400 mt-2.5 truncate">Dernière validation : aucune</p>
     </header>
 
     <!-- VUE 1 : OPÉRATIONS -->
@@ -169,13 +165,13 @@
             <select id="recAccount" class="p-2 bg-slate-50 border rounded-xl text-xs"></select>
             <select id="recCategory" class="p-2 bg-slate-50 border rounded-xl text-xs"></select>
             <select id="recMethod" class="p-2 bg-slate-50 border rounded-xl text-xs">
-              <option value="Prélèvement">💸 Prélèvement</option>
-              <option value="Virement">♻️ Virement</option>
+              <option value="Prélèvement">🔁 Prélèvement</option>
+              <option value="Virement">🏦 Virement</option>
               <option value="CB">💳 CB</option>
-              <option value="Chèque">🎫 Chèque</option>
-              <option value="Espèces">💶 Retrait</option>
-              <option value="Dépôt espèces">💶 Dépôt espèces</option>
-              <option value="Dépôt chèque">🎫 Dépôt chèque</option>
+              <option value="Chèque">📝 Chèque</option>
+              <option value="Espèces">💵 Retrait</option>
+              <option value="Dépôt espèces">📥 Dépôt espèces</option>
+              <option value="Dépôt chèque">🧾 Dépôt chèque</option>
             </select>
           </div>
           <button type="submit" id="recurringSubmitBtn" class="w-full py-2.5 bg-slate-800 text-white text-xs font-bold rounded-xl">
@@ -224,7 +220,7 @@
       <div class="bg-white p-4 rounded-2xl shadow-xs">
         <h3 id="categoryFormTitle" class="font-bold text-sm text-slate-700 mb-3">🏷️ Mes Catégories</h3>
         <form id="categoryForm" class="flex flex-wrap gap-2 mb-3">
-          <input type="text" id="newCategoryName" required placeholder="Ex: 🐾 Animaux, 🛠️ Bricolage" class="flex-1 min-w-[160px] p-2 bg-slate-50 border rounded-xl text-xs" />
+          <input type="text" id="newCategoryName" required placeholder="Ex: 🐶 Animaux, 🔧 Bricolage" class="flex-1 min-w-[160px] p-2 bg-slate-50 border rounded-xl text-xs" />
           <button type="submit" id="categorySubmitBtn" class="bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-xl">+</button>
           <button type="button" id="cancelCatEditBtn" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold px-2.5 py-2 rounded-xl">Annuler</button>
         </form>
@@ -248,16 +244,16 @@
         <div>
           <label class="block text-xs text-slate-500 mb-1">Compte prioritaire à l'ouverture</label>
           <select id="defaultAccountSelect" class="w-full p-2 bg-slate-50 border rounded-xl text-xs">
-            <option value="acc_courant">👫 Compte Courant</option>
+            <option value="acc_courant">💳 Compte Courant</option>
             <option value="ALL">🏦 Tous les comptes</option>
           </select>
         </div>
         <div class="pt-2 flex gap-2">
           <button type="button" id="exportBtn" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs">
-            ⬇️ Exporter (JSON)
+            💾 Exporter (JSON)
           </button>
           <button type="button" id="forcePushBtn" class="flex-1 py-2 bg-sky-100 hover:bg-sky-200 text-sky-900 font-semibold rounded-xl text-xs">
-            ☁️ Envoyer données locales
+            ⬆️ Envoyer données locales
           </button>
         </div>
       </div>
@@ -269,13 +265,13 @@
 
     <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex justify-around py-2 safe-bottom z-30">
       <button type="button" data-tab="operations" class="nav-btn flex flex-col items-center text-slate-900 font-bold text-[11px]">
-        <span class="text-lg">💳</span>Opérations
+        <span class="text-lg">📋</span>Opérations
       </button>
       <button type="button" data-tab="charts" class="nav-btn flex flex-col items-center text-slate-400 text-[11px]">
         <span class="text-lg">📊</span>Graphiques
       </button>
       <button type="button" data-tab="recurring" class="nav-btn flex flex-col items-center text-slate-400 text-[11px]">
-        <span class="text-lg">📅</span>Échéancier
+        <span class="text-lg">🔁</span>Échéancier
       </button>
       <button type="button" data-tab="settings" class="nav-btn flex flex-col items-center text-slate-400 text-[11px]">
         <span class="text-lg">⚙️</span>Réglages
@@ -286,7 +282,7 @@
       <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
         <div class="flex justify-between items-center mb-4">
           <h3 id="txModalTitle" class="font-bold text-lg">Nouvelle opération</h3>
-          <button type="button" id="closeModalBtn" class="text-slate-400 text-xl font-bold">✕</button>
+          <button type="button" id="closeModalBtn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
         </div>
 
         <form id="txForm" class="space-y-3">
@@ -314,7 +310,9 @@
 
           <div>
             <label class="text-xs text-slate-500">Libellé / Motif</label>
-            <input type="text" id="title" required placeholder="Ex: Courses, Virement, EDF..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+            <input type="text" id="title" list="titleSuggestions" autocomplete="off" required placeholder="Ex: Courses, Virement, EDF..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+            <datalist id="titleSuggestions"></datalist>
+            <p id="txFeedback" class="text-xs text-emerald-600 font-medium mt-1 hidden"></p>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -326,12 +324,12 @@
               <label class="text-xs text-slate-500">Moyen de paiement / Mouvement</label>
               <select id="paymentMethod" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
                 <option value="CB">💳 Carte Bancaire</option>
-                <option value="Virement">♻️ Virement</option>
-                <option value="Prélèvement">💸 Prélèvement</option>
-                <option value="Espèces">💶 Retrait</option>
-                <option value="Chèque">🎫 Chèque</option>
-                <option value="Dépôt espèces">💶 Dépôt espèces</option>
-                <option value="Dépôt chèque">🎫 Dépôt chèque</option>
+                <option value="Virement">🏦 Virement</option>
+                <option value="Prélèvement">🔁 Prélèvement</option>
+                <option value="Espèces">💵 Retrait</option>
+                <option value="Chèque">📝 Chèque</option>
+                <option value="Dépôt espèces">📥 Dépôt espèces</option>
+                <option value="Dépôt chèque">🧾 Dépôt chèque</option>
               </select>
             </div>
           </div>
@@ -344,8 +342,8 @@
             <div>
               <label class="text-xs text-slate-500">Statut bancaire</label>
               <select id="cleared" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                <option value="false" selected>⏳ À venir (Prévu)</option>
                 <option value="true">✓ Pointé (Réel)</option>
-                <option value="false">⏳ À venir (Prévu)</option>
               </select>
             </div>
           </div>
@@ -358,6 +356,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
