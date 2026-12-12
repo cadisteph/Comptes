@@ -308,10 +308,10 @@
             </div>
           </div>
 
-          <div>
+          <div class="relative">
             <label class="text-xs text-slate-500">Libellé / Motif</label>
-            <input type="text" id="title" list="titleSuggestions" autocomplete="off" required placeholder="Ex: Courses, Virement, EDF..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
-            <datalist id="titleSuggestions"></datalist>
+            <input type="text" id="title" autocomplete="off" required placeholder="Ex: Courses, Virement, EDF..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+            <div id="titleDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-44 overflow-y-auto z-50 divide-y divide-slate-100"></div>
             <p id="txFeedback" class="text-xs text-emerald-600 font-medium mt-1 hidden"></p>
           </div>
 
